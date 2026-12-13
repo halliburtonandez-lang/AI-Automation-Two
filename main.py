@@ -19,7 +19,6 @@ def save_history(h):
         json.dump(h, f)
 
 def safe_num(v, default):
-    # FIX: Handles ? , blank, or text - never crashes
     try:
         v = str(v).strip().replace("?", "").strip()
         if v == "" or v == "-":
@@ -40,6 +39,7 @@ body { margin:0; background:#f0f2ff; color:#1a1a2e; }
 button { background:#2563eb; color:white; border:none; padding:14px; border-radius:10px; width:100%; font-size:16px; font-weight:bold; cursor:pointer; }
 button.undo-toggle { background:#dc2626; margin-top:10px; }
 button.undo-do { background:#991b1b; margin-top:10px; }
+button.clear-btn { background:#64748b; margin-top:10px; display:none; }
 input.undo-input { width:100%; padding:12px; border-radius:10px; border:1px solid #ddd; margin-top:10px; color:#111; }
 textarea { width:100%; height:140px; padding:12px; border-radius:10px; border:1px solid #ddd; }
 .result { background:#f8fafc; padding:12px; border-radius:10px; margin-top:10px; border-left:4px solid #2563eb; color:#111; }
@@ -56,7 +56,7 @@ DASH = """
 <div class="card"><h3>📅 ML3 Content Planner</h3><p>Coming Soon</p></div>
 <div class="card"><h3>✅ ML4 SEO Checker</h3><p>Coming Soon</p></div>
 <div class="card"><h3>🕵️ ML5 Competitor Spy</h3><p>Coming Soon</p></div>
-<div class="card dark"><h3>🩺 ML6 Console Doctor</h3><p>Paste Search Console data. I remember EVERY check. ? is OK now - I will fix it.</p>
+<div class="card dark"><h3>🩺 ML6 Console Doctor</h3><p>Paste Search Console data. I remember EVERY check.</p>
 <textarea id="data">rank finder, 125, 0, 38
 easy rank, 19, 1, 32</textarea><br><br>
 <button type="button" id="analyzeBtn">✨ Analyze My Console</button>
@@ -65,12 +65,17 @@ easy rank, 19, 1, 32</textarea><br><br>
 <input class="undo-input" id="undoKw" placeholder="Type keyword to undo, e.g. rank finder">
 <button type="button" class="undo-do" id="undoDoBtn">↩️ Confirm Undo Last Check</button>
 </div>
+<button type="button" class="clear-btn" id="clearBtn">✖️ Clear / Close Results</button>
 <div id="out"></div></div>
 </div>
 <script>
 document.getElementById('undoToggleBtn').addEventListener('click', function(){
  let box=document.getElementById('undoBox');
  box.style.display = (box.style.display==='block') ? 'none' : 'block';
+});
+document.getElementById('clearBtn').addEventListener('click', function(){
+ document.getElementById('out').innerHTML='';
+ this.style.display='none';
 });
 document.getElementById('analyzeBtn').addEventListener('click', async function(){
  let btn=this;
@@ -81,15 +86,16 @@ document.getElementById('analyzeBtn').addEventListener('click', async function()
   let data=document.getElementById('data').value;
   let r=await fetch('/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data})});
   let j=await r.json();
-  out.innerHTML=j.html || '<div class="result">No results - check format: keyword, impressions, clicks, position</div>';
+  out.innerHTML=j.html || '<div class="result">No results</div>';
+  document.getElementById('clearBtn').style.display='block';
  }catch(e){
-  out.innerHTML='<div class="result">ERROR: '+e.message+' - Refresh and try again in 30 sec.</div>';
+  out.innerHTML='<div class="result">ERROR: '+e.message+'</div>';
  }
  btn.textContent='✨ Analyze My Console';
 });
 document.getElementById('undoDoBtn').addEventListener('click', async function(){
  let kw=document.getElementById('undoKw').value.trim();
- if(!kw){ alert('Type the keyword first, e.g. rank finder'); return; }
+ if(!kw){ alert('Type the keyword first'); return; }
  let r=await fetch('/undo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({keyword:kw})});
  let j=await r.json(); alert(j.message);
 });
@@ -110,13 +116,12 @@ def analyze():
         parts=[x.strip() for x in line.split(",")]
         if len(parts) < 2: continue
         kw = parts[0]
-        # FIX: ? will not break it anymore - uses defaults
         imp = int(safe_num(parts[1] if len(parts)>1 else 0, 0))
         clicks = int(safe_num(parts[2] if len(parts)>2 else 0, 0))
         pos = safe_num(parts[3] if len(parts)>3 else 29.5, 29.5)
         warn = ""
         if len(parts) < 4 or "?" in line:
-            warn = "<br><small style='color:orange'>⚠️ Position was ? - used 29.5. Update it with real Position from Search Console next time.</small>"
+            warn = "<br><small style='color:orange'>⚠️ Position was ? - used 29.5.</small>"
         if imp>100 and clicks==0:
             diag="Page 2+ - Need New Article"; pres=f"Write new article targeting '{kw}' - 800 words."
         elif pos>30:
@@ -125,7 +130,6 @@ def analyze():
             diag="Good - Keep Optimizing"; pres=f"Keep '{kw}' - add FAQ to push to Top 3."
         if kw not in history:
             history[kw]=[]
-        # FIX: old history was dict, new is list - convert it
         if isinstance(history[kw], dict):
             history[kw]=[history[kw]]
         prev = history[kw][-1] if history[kw] else None
@@ -143,7 +147,7 @@ def analyze():
             mem=f"<br>🧠 <b>HISTORY:</b> First check for '{kw}' - saved."
         html+=f"<div class='result'><b>{kw}</b> | Imp:{imp} | Clicks:{clicks} | Pos:{pos}<br><b>DIAGNOSIS:</b> {diag}<br><b>PRESCRIPTION:</b> {pres}{mem}{warn}</div>"
     if not html:
-        html="<div class='result'>No valid lines. Use format: keyword, impressions, clicks, position<br>Example: rank finder, 125, 0, 38</div>"
+        html="<div class='result'>No valid lines. Use: keyword, impressions, clicks, position</div>"
     save_history(history)
     return jsonify({"html":html})
 
@@ -156,7 +160,7 @@ def undo():
             history[kw]=[history[kw]]
         removed = history[kw].pop()
         save_history(history)
-        return jsonify({"message": f"Undone! Removed Pos {removed['position']} from {removed['date']}. Your real history is back."})
+        return jsonify({"message": f"Undone! Removed Pos {removed['position']} from {removed['date']}."})
     return jsonify({"message": "Nothing to undo."})
 
 if __name__=="__main__":
