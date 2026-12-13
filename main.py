@@ -28,6 +28,7 @@ body { margin:0; background:#f0f2ff; color:#1a1a2e; }
 .card { background:white; padding:20px; border-radius:16px; box-shadow:0 4px 16px rgba(0,0,0,0.08); }
 .card.dark { background:#1e1b4b; color:white; grid-column: 1 / -1; }
 button { background:#2563eb; color:white; border:none; padding:14px; border-radius:10px; width:100%; font-size:16px; font-weight:bold; cursor:pointer; }
+button.undo { background:#dc2626; margin-top:8px; }
 textarea { width:100%; height:140px; padding:12px; border-radius:10px; border:1px solid #ddd; }
 .result { background:#f8fafc; padding:12px; border-radius:10px; margin-top:10px; border-left:4px solid #2563eb; color:#111; }
 </style>
@@ -35,14 +36,14 @@ textarea { width:100%; height:140px; padding:12px; border-radius:10px; border:1p
 
 DASH = """
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">""" + STYLE + """</head><body>
-<div class="header"><h1>🌐 Poplul AI Dashboard</h1><p>SEO Intelligence Suite • Now With Memory 🧠</p><span style="background:#dcfce7;color:#166534;padding:6px 14px;border-radius:20px">● LIVE</span></div>
+<div class="header"><h1>🌐 Poplul AI Dashboard</h1><p>SEO Intelligence Suite • Full History + Undo 🧠</p><span style="background:#dcfce7;color:#166534;padding:6px 14px;border-radius:20px">● LIVE</span></div>
 <div class="grid">
 <div class="card"><h3>🔍 ML1 Keyword Finder</h3><p>Coming Soon</p></div>
 <div class="card"><h3>✍️ ML2 Title Generator</h3><p>Coming Soon</p></div>
 <div class="card"><h3>📅 ML3 Content Planner</h3><p>Coming Soon</p></div>
 <div class="card"><h3>✅ ML4 SEO Checker</h3><p>Coming Soon</p></div>
 <div class="card"><h3>🕵️ ML5 Competitor Spy</h3><p>Coming Soon</p></div>
-<div class="card dark"><h3>🩺 ML6 Console Doctor</h3><p>Paste Search Console data. I remember your last check.</p>
+<div class="card dark"><h3>🩺 ML6 Console Doctor</h3><p>Paste Search Console data. I remember EVERY check. Wrong data? Click Undo.</p>
 <textarea id="data">rank finder, 125, 0, 38
 easy rank, 19, 1, 32</textarea><br><br>
 <button onclick="analyze()">✨ Analyze My Console</button><div id="out"></div></div>
@@ -52,6 +53,10 @@ async function analyze(){
  let data=document.getElementById('data').value;
  let r=await fetch('/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data})});
  let j=await r.json(); document.getElementById('out').innerHTML=j.html;
+}
+async function undo(kw){
+ let r=await fetch('/undo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({keyword:kw})});
+ let j=await r.json(); alert(j.message); analyze();
 }
 </script></body></html>
 """
@@ -77,17 +82,38 @@ def analyze():
             diag="Not Ranking - Too Far Down"; pres=f"Add '{kw}' to H1, add 500 words, add 2 internal links."
         else:
             diag="Good - Keep Optimizing"; pres=f"Keep '{kw}' - add FAQ to push to Top 3."
-        mem=""
-        if kw in history:
-            old=history[kw]["position"]; old_date=history[kw]["date"]; diff=old-pos
-            if diff>0: mem=f"<br>🧠 <b>MEMORY:</b> Last {old_date}: Pos {old} → Now {pos} — <b style='color:green'>IMPROVED by {diff:.1f}! 🎉</b>"
-            elif diff<0: mem=f"<br>🧠 <b>MEMORY:</b> Last {old_date}: Pos {old} → Now {pos} — <b style='color:red'>DROPPED by {abs(diff):.1f}</b>"
-            else: mem=f"<br>🧠 <b>MEMORY:</b> Same as {old_date}: Pos {pos}"
-        else: mem=f"<br>🧠 <b>MEMORY:</b> First time checking '{kw}' - I will remember this."
-        history[kw]={"position":pos,"impressions":imp,"clicks":clicks,"date":datetime.now().strftime("%Y-%m-%d")}
-        html+=f"<div class='result'><b>{kw}</b> | Imp:{imp} | Clicks:{clicks} | Pos:{pos}<br><b>DIAGNOSIS:</b> {diag}<br><b>PRESCRIPTION:</b> {pres}{mem}</div>"
+        # FULL HISTORY
+        if kw not in history:
+            history[kw]=[]
+        prev = history[kw][-1] if history[kw] else None
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+        history[kw].append({"position":pos,"impressions":imp,"clicks":clicks,"date":now_str})
+        # Keep last 20 checks only
+        history[kw]=history[kw][-20:]
+        # MEMORY TEXT - show trend
+        if prev:
+            diff=prev["position"]-pos
+            if diff>0: mem=f"<br>🧠 <b>HISTORY ({len(history[kw])} checks):</b> Last {prev['date']}: Pos {prev['position']} → Now {pos} — <b style='color:green'>IMPROVED by {diff:.1f}! 🎉</b>"
+            elif diff<0: mem=f"<br>🧠 <b>HISTORY ({len(history[kw])} checks):</b> Last {prev['date']}: Pos {prev['position']} → Now {pos} — <b style='color:red'>DROPPED by {abs(diff):.1f}</b> <br><small>If this was a mistake, click Undo below - it will delete this last check, not your real history.</small>"
+            else: mem=f"<br>🧠 <b>HISTORY ({len(history[kw])} checks):</b> Same as last: Pos {pos}"
+            # Show last 3 trend
+            trend=" → ".join([str(h["position"]) for h in history[kw][-3:]])
+            mem+=f"<br><small>📈 Trend (last 3): {trend}</small>"
+        else:
+            mem=f"<br>🧠 <b>HISTORY:</b> First check for '{kw}' - saved."
+        html+=f"<div class='result'><b>{kw}</b> | Imp:{imp} | Clicks:{clicks} | Pos:{pos}<br><b>DIAGNOSIS:</b> {diag}<br><b>PRESCRIPTION:</b> {pres}{mem}<br><button class='undo' onclick=\"undo('{kw}')\">↩️ Undo Last Check for '{kw}'</button></div>"
     save_history(history)
     return jsonify({"html":html})
+
+@app.route("/undo", methods=["POST"])
+def undo():
+    kw = request.json.get("keyword","")
+    history = load_history()
+    if kw in history and history[kw]:
+        removed = history[kw].pop()
+        save_history(history)
+        return jsonify({"message": f"Undone! Removed Pos {removed['position']} from {removed['date']}. Your real history is back."})
+    return jsonify({"message": "Nothing to undo."})
 
 if __name__=="__main__":
     app.run(host="0.0.0.0", port=10000)
