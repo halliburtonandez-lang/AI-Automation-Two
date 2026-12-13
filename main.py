@@ -24,9 +24,9 @@ STYLE = """
 body { margin:0; background:#f0f2ff; color:#1a1a2e; }
 .header { background: linear-gradient(135deg,#6a11cb 0%,#2575fc 100%); color:white; padding:30px 20px; text-align:center; }
 .header h1 { margin:0; font-size:36px; }
-.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; padding:20px; max-width:1000px; margin:auto; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; padding:20px; max-width:1200px; margin:auto; }
 .card { background:white; padding:20px; border-radius:16px; box-shadow:0 4px 16px rgba(0,0,0,0.08); }
-.card.dark { background:#1e1b4b; color:white; }
+.card.dark { background:#1e1b4b; color:white; grid-column: 1 / -1; }
 button { background:#2563eb; color:white; border:none; padding:14px; border-radius:10px; width:100%; font-size:16px; font-weight:bold; cursor:pointer; }
 textarea { width:100%; height:140px; padding:12px; border-radius:10px; border:1px solid #ddd; }
 .result { background:#f8fafc; padding:12px; border-radius:10px; margin-top:10px; border-left:4px solid #2563eb; color:#111; }
