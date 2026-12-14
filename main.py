@@ -79,9 +79,32 @@ def fetch_page_info(url):
         meta = re.search(r'<meta[^>]*name=["\']description["\'][^>]*content=["\'](.*?)["\']', html, re.I)
         if not meta: meta = re.search(r'<meta[^>]*content=["\'](.*?)["\'][^>]*name=["\']description["\']', html, re.I)
         h1s = re.findall(r"<h1[^>]*>", html, re.I)
-        return {"page_title": title.group(1).strip() if title else "", "meta_ok": "Yes" if meta else "No", "title_ok": "Yes" if title and len(title.group(1).strip())>10 else "No", "h1_count": len(h1s), "url": url}
+        # REAL: Images missing alt
+        imgs = re.findall(r"<img[^>]*>", html, re.I)
+        imgs_no_alt = 0
+        for img in imgs:
+            m = re.search(r'alt=["\'](.*?)["\']', img, re.I)
+            if not m or not m.group(1).strip():
+                imgs_no_alt += 1
+        # REAL: Broken links - first 15 only to stay fast
+        links = re.findall(r'href=["\'](https?://[^"\']+)["\']', html, re.I)
+        seen = []
+        for l in links:
+            if l not in seen: seen.append(l)
+        broken = 0
+        checked = 0
+        for l in seen[:15]:
+            try:
+                r = urllib.request.Request(l, headers={"User-Agent": "Mozilla/5.0"}, method="HEAD")
+                urllib.request.urlopen(r, timeout=5)
+                checked += 1
+            except Exception as e:
+                code = getattr(e, 'code', 0)
+                if code and code >= 400: broken += 1
+                elif code == 0: broken += 1
+        return {"page_title": title.group(1).strip() if title else "", "meta_ok": "Yes" if meta else "No", "title_ok": "Yes" if title and len(title.group(1).strip())>10 else "No", "h1_count": len(h1s), "url": url, "images_total": len(imgs), "images_no_alt": imgs_no_alt, "links_checked": checked, "broken_links": broken, "html_len": len(html)}
     except Exception as e:
-        return {"page_title": "", "meta_ok": "No", "title_ok": "No", "h1_count": 1, "url": url, "error": str(e)}
+        return {"page_title": "", "meta_ok": "No", "title_ok": "No", "h1_count": 1, "url": url, "images_total": 0, "images_no_alt": 0, "links_checked": 0, "broken_links": 0, "error": str(e)}
 
 STYLE = """
 <style>
@@ -274,7 +297,7 @@ def seo_predict():
 def training_count():
     return jsonify({"loaded_scenarios": len(TRAINING_DATA)})
 
-# --- ML4 SEO CHECKER - AUTO URL + SAVED SITES (Level 2 + 3) ON SAME DASHBOARD ---
+# --- ML4 SEO CHECKER - AUTO URL + REAL CHECK + SAVED SITES ---
 @app.route("/ml4", methods=["GET", "POST"])
 def ml4():
     result = None
@@ -290,19 +313,25 @@ def ml4():
         else:
             new_page = {"title_ok": request.form.get("title_ok", "No"), "meta_description_ok": request.form.get("meta_description_ok", "No"), "h1_count": int(request.form.get("h1_count", 1)), "mobile_ok": request.form.get("mobile_ok", "Yes"), "bounce_rate": float(request.form.get("bounce_rate", 70) or 70), "page_speed_sec": float(request.form.get("page_speed_sec", 3.0) or 3.0)}
         match = find_similar_case(new_page)
-        if match: result = {"diagnosis": match.get("diagnosis"), "prescription": match.get("prescription"), "matched_keyword": match.get("keyword")}
+        if match:
+            if url and info:
+                real_diag = f"REAL CHECK: Title OK={info['title_ok']} | Meta OK={info['meta_ok']} | H1={info['h1_count']} | Images Missing Alt: {info.get('images_no_alt',0)}/{info.get('images_total',0)} | Broken Links: {info.get('broken_links',0)} (checked {info.get('links_checked',0)} links)"
+                real_pres = f"Fix {info.get('broken_links',0)} broken links. Add alt text to {info.get('images_no_alt',0)} images. Keep title: {info.get('page_title','')[:80]}. Keep 1 H1."
+                result = {"diagnosis": real_diag, "prescription": real_pres, "matched_keyword": match.get("keyword")}
+            else:
+                result = {"diagnosis": match.get("diagnosis"), "prescription": match.get("prescription"), "matched_keyword": match.get("keyword")}
     auto_results = []
     if request.method == "GET" and saved:
         for s in saved[:5]:
             inf = fetch_page_info(s)
             m = find_similar_case({"title_ok": inf["title_ok"], "meta_description_ok": inf["meta_ok"], "h1_count": inf["h1_count"], "mobile_ok": "Yes", "bounce_rate": 70, "page_speed_sec": 3.0})
-            if m: auto_results.append({"url": s, "title": inf["page_title"][:60], "diagnosis": m.get("diagnosis")})
+            if m: auto_results.append({"url": s, "title": inf["page_title"][:60], "diagnosis": f"REAL: {inf.get('images_no_alt',0)} imgs missing alt, {inf.get('broken_links',0)} broken links"})
     saved_html = "".join([f"<li>{s}</li>" for s in saved])
     auto_html = "".join([f"<div style='background:#fff7ed;padding:10px;border-radius:8px;margin:8px 0'><b>{a['url']}</b><br>{a['title']}<br>Diagnosis: {a['diagnosis']}</div>" for a in auto_results])
     return f"""
     <html><head><meta name="viewport" content="width=device-width, initial-scale=1">
     <style>body{{font-family:Arial;padding:20px;max-width:600px;margin:auto}}input,select{{width:100%;padding:10px;margin:8px 0}}button{{background:#7c3aed;color:white;padding:12px;width:100%;border:none;border-radius:8px;font-size:16px}}.box{{background:#f3f0ff;padding:15px;border-radius:10px;margin-top:15px}}</style></head>
-    <body><h2>ML4 - SEO Checker (Auto)</h2><p>Trained on {len(TRAINING_DATA)} scenarios</p>
+    <body><h2>ML4 - SEO Checker (Auto + Real Check)</h2><p>Trained on {len(TRAINING_DATA)} scenarios</p>
     <form method="POST">
     <b>LEVEL 2 - Paste URL for instant answer:</b>
     <input name="url" placeholder="https://example.com/page">
@@ -315,7 +344,7 @@ def ml4():
     Meta OK? <select name="meta_description_ok"><option>Yes</option><option>No</option></select>
     H1 Count <input name="h1_count" type="number" value="1">
     <button type="submit">Check SEO (Manual)</button></form>
-    {f'<div class="box"><b>Found Title:</b> {info.get("page_title")}<br><b>Title OK:</b> {info.get("title_ok")} | <b>Meta OK:</b> {info.get("meta_ok")} | <b>H1 Count:</b> {info.get("h1_count")}<br><br><b>Matched:</b> {result["matched_keyword"]}<br><br><b>Diagnosis:</b><br>{result["diagnosis"]}<br><br><b>Prescription:</b><br>{result["prescription"]}</div>' if result else ''}
+    {f'<div class="box"><b>Found Title:</b> {info.get("page_title")}<br><b>REAL:</b> {info.get("images_total",0)} images, {info.get("images_no_alt",0)} missing alt | {info.get("broken_links",0)} broken links (checked {info.get("links_checked",0)})<br><b>Title OK:</b> {info.get("title_ok")} | <b>Meta OK:</b> {info.get("meta_ok")} | <b>H1 Count:</b> {info.get("h1_count")}<br><br><b>Matched:</b> {result["matched_keyword"]}<br><br><b>Diagnosis:</b><br>{result["diagnosis"]}<br><br><b>Prescription:</b><br>{result["prescription"]}</div>' if result else ''}
     <h3>LEVEL 3 - Saved Sites (Auto-checked on load)</h3>{auto_html if auto_html else '<p>No saved sites yet. Tick Save box above.</p>'}
     <ul>{saved_html}</ul>
     <br><a href="/">Back to Home Dashboard</a></body></html>
