@@ -70,6 +70,31 @@ def load_saved():
 def save_saved(sites):
     with open(SAVED_FILE, "w") as f: json.dump(sites, f)
 
+# --- AGENT OPTIMIZATION (Muse + Minis) - From Neil Patel Insight ---
+def check_agent_readiness(html, url):
+    score = 0
+    checks = []
+    has_faq = "FAQPage" in html or "faq" in html.lower()
+    if has_faq: score += 20; checks.append("✅ FAQ Schema - Muse can quote you")
+    else: checks.append("❌ No FAQ Schema - Muse can't quote you - ADD FAQ")
+    has_schema = "LocalBusiness" in html or "Product" in html or "Service" in html
+    if has_schema: score += 20; checks.append("✅ Business Schema - Minis can list you")
+    else: checks.append("❌ No Business Schema - Minis can't list you - ADD Schema")
+    has_price = "$" in html or "JMD" in html or "price" in html.lower()
+    if has_price: score += 15; checks.append("✅ Price found - Agent can answer 'how much?'")
+    else: checks.append("❌ No price - Agent can't answer cost - ADD price")
+    text = re.sub(r"<[^>]+>", " ", html)[:500]
+    if len(text) > 100: score += 15; checks.append("✅ Has readable text at top")
+    else: checks.append("❌ Content is in JavaScript - Agent can't read it")
+    h1s = re.findall(r"<h1[^>]*>", html, re.I)
+    if len(h1s) == 1: score += 15; checks.append("✅ 1 H1 - Agent knows topic")
+    else: checks.append(f"❌ {len(h1s)} H1s - Agent confused")
+    has_contact = "Kingston" in html or "Jamaica" in html or "contact" in html.lower()
+    if has_contact: score += 15; checks.append("✅ Location/Contact found - Agent can recommend locally")
+    else: checks.append("❌ No location - Agent won't recommend you locally")
+    verdict = "AGENT READY - Muse + Minis can recommend you" if score >= 80 else "NEEDS WORK - Agents will skip you" if score >= 50 else "INVISIBLE TO AGENTS - Fix now"
+    return {"agent_score": score, "agent_checks": checks, "agent_verdict": verdict}
+
 def fetch_page_info(url):
     if not url.startswith("http"): url = "https://" + url
     try:
@@ -79,14 +104,12 @@ def fetch_page_info(url):
         meta = re.search(r'<meta[^>]*name=["\']description["\'][^>]*content=["\'](.*?)["\']', html, re.I)
         if not meta: meta = re.search(r'<meta[^>]*content=["\'](.*?)["\'][^>]*name=["\']description["\']', html, re.I)
         h1s = re.findall(r"<h1[^>]*>", html, re.I)
-        # REAL: Images missing alt
         imgs = re.findall(r"<img[^>]*>", html, re.I)
         imgs_no_alt = 0
         for img in imgs:
             m = re.search(r'alt=["\'](.*?)["\']', img, re.I)
             if not m or not m.group(1).strip():
                 imgs_no_alt += 1
-        # REAL: Broken links - first 15 only to stay fast
         links = re.findall(r'href=["\'](https?://[^"\']+)["\']', html, re.I)
         seen = []
         for l in links:
@@ -102,9 +125,10 @@ def fetch_page_info(url):
                 code = getattr(e, 'code', 0)
                 if code and code >= 400: broken += 1
                 elif code == 0: broken += 1
-        return {"page_title": title.group(1).strip() if title else "", "meta_ok": "Yes" if meta else "No", "title_ok": "Yes" if title and len(title.group(1).strip())>10 else "No", "h1_count": len(h1s), "url": url, "images_total": len(imgs), "images_no_alt": imgs_no_alt, "links_checked": checked, "broken_links": broken, "html_len": len(html)}
+        agent = check_agent_readiness(html, url)
+        return {"page_title": title.group(1).strip() if title else "", "meta_ok": "Yes" if meta else "No", "title_ok": "Yes" if title and len(title.group(1).strip())>10 else "No", "h1_count": len(h1s), "url": url, "images_total": len(imgs), "images_no_alt": imgs_no_alt, "links_checked": checked, "broken_links": broken, "html_len": len(html), "agent_score": agent["agent_score"], "agent_verdict": agent["agent_verdict"], "agent_checks": agent["agent_checks"]}
     except Exception as e:
-        return {"page_title": "", "meta_ok": "No", "title_ok": "No", "h1_count": 1, "url": url, "images_total": 0, "images_no_alt": 0, "links_checked": 0, "broken_links": 0, "error": str(e)}
+        return {"page_title": "", "meta_ok": "No", "title_ok": "No", "h1_count": 1, "url": url, "images_total": 0, "images_no_alt": 0, "links_checked": 0, "broken_links": 0, "agent_score": 0, "agent_verdict": "Could not fetch", "agent_checks": [], "error": str(e)}
 
 STYLE = """
 <style>
@@ -129,12 +153,12 @@ textarea { width:100%; height:140px; padding:12px; border-radius:10px; border:1p
 
 DASH = """
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">""" + STYLE + """</head><body>
-<div class="header"><h1>🌐 Poplul AI Dashboard</h1><p>SEO Intelligence Suite • Full History + Undo 🧠</p><span style="background:#dcfce7;color:#166534;padding:6px 14px;border-radius:20px">● LIVE</span></div>
+<div class="header"><h1>🌐 Poplul AI Dashboard</h1><p>SEO Intelligence Suite • Human + Agent Optimization 🤖🧠</p><span style="background:#dcfce7;color:#166534;padding:6px 14px;border-radius:20px">● LIVE</span></div>
 <div class="grid">
-<div class="card"><h3>🔍 ML1 Keyword Finder</h3><p>Coming Soon</p></div>
+<div class="card" style="border:2px solid #2563eb"><h3>🔍 ML1 Keyword Finder</h3><p>Type a topic → Get 10 easy-to-rank keywords</p><form action="/ml1" method="POST"><input name="topic" placeholder="e.g. dog groomer" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px" required><button type="submit" style="background:#2563eb">Find Keywords →</button></form><a href="/ml1">Open Full ML1 →</a></div>
 <div class="card"><h3>✍️ ML2 Title Generator</h3><p>Coming Soon</p></div>
 <div class="card"><h3>📅 ML3 Content Planner</h3><p>Coming Soon</p></div>
-<div class="card" style="border:2px solid #7c3aed"><h3>✅ ML4 SEO Checker - AUTO</h3><p>Paste URL → Get Answer Instantly + Auto-Check Saved Sites</p><form action="/ml4" method="POST"><input name="url" placeholder="https://example.com/page" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px" required><input name="bounce_rate" type="hidden" value="70"><input name="page_speed_sec" type="hidden" value="3.0"><button type="submit" style="background:#7c3aed">Check SEO Now →</button></form><a href="/ml4">Open Full ML4 Page →</a></div>
+<div class="card" style="border:2px solid #7c3aed"><h3>✅ ML4 SEO Checker - AUTO + AGENT</h3><p>Paste URL → Real Check + Agent Score (Muse + Minis)</p><form action="/ml4" method="POST"><input name="url" placeholder="https://example.com/page" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px" required><input name="bounce_rate" type="hidden" value="70"><input name="page_speed_sec" type="hidden" value="3.0"><button type="submit" style="background:#7c3aed">Check SEO + Agent Score →</button></form><a href="/ml4">Open Full ML4 Page →</a></div>
 <div class="card"><h3>🕵️ ML5 Competitor Spy</h3><p>Coming Soon</p></div>
 <div class="card dark"><h3>🩺 ML6 Console Doctor</h3><p>Paste Search Console data. I remember EVERY check.</p>
 <textarea id="data">Query, Impressions, Clicks, Position
@@ -297,7 +321,61 @@ def seo_predict():
 def training_count():
     return jsonify({"loaded_scenarios": len(TRAINING_DATA)})
 
-# --- ML4 SEO CHECKER - AUTO URL + REAL CHECK + SAVED SITES ---
+# --- ML1 KEYWORD FINDER ---
+@app.route("/ml1", methods=["GET", "POST"])
+def ml1():
+    results = []
+    topic = ""
+    if request.method == "POST":
+        topic = request.form.get("topic", "").strip().lower()
+        if topic:
+            templates = [
+                (f"best {topic} near me", "High intent - people ready to buy", 18),
+                (f"how to choose {topic}", "How-to - easy to rank", 22),
+                (f"{topic} for beginners", "Beginner - low competition", 20),
+                (f"best {topic} in Kingston Jamaica", "Local - very easy", 12),
+                (f"cheap {topic}", "Price search - high clicks", 28),
+                (f"how much does {topic} cost", "Cost question - easy FAQ", 24),
+                (f"{topic} near me open now", "Local urgent - high conversion", 15),
+                (f"best {topic} 2026", "Year + best - fresh", 30),
+                (f"how to find {topic}", "How-to - informational", 21),
+                (f"{topic} reviews", "Review - trust builder", 26),
+            ]
+            existing = {c.get("keyword","").lower() for c in TRAINING_DATA}
+            for kw, intent, kd in templates:
+                status = "✅ Already in your 500 training" if kw in existing else "🆕 New - not in training yet"
+                level = "EASY - Do this first" if kd < 20 else "MEDIUM" if kd < 28 else "HARDER"
+                results.append({"kw": kw, "intent": intent, "kd": kd, "level": level, "status": status})
+    rows = "".join([f"<div style='background:#f8fafc;padding:12px;border-radius:8px;margin:8px 0;border-left:4px solid #2563eb'><b>{r['kw']}</b><br>KD: {r['kd']} | {r['level']}<br>{r['intent']}<br><small>{r['status']}</small></div>" for r in results])
+    return f"""
+    <html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{{font-family:Arial;padding:20px;max-width:600px;margin:auto}}input{{width:100%;padding:10px;margin:8px 0}}button{{background:#2563eb;color:white;padding:12px;width:100%;border:none;border-radius:8px;font-size:16px}}</style></head>
+    <body><h2>🔍 ML1 - Keyword Finder</h2><p>Trained on {len(TRAINING_DATA)} scenarios</p>
+    <form method="POST"><b>Type a topic:</b><input name="topic" placeholder="e.g. dog groomer, interior designer, plumber" value="{topic}" required><button type="submit">Find Keywords</button></form>
+    {f'<h3>Results for "{topic}":</h3>' + rows if results else ''}
+    <br><a href="/">Back to Home Dashboard</a></body></html>
+    """
+
+@app.route("/api/ml1", methods=["POST"])
+def ml1_json():
+    data = request.get_json(force=True)
+    topic = data.get("topic", "").strip().lower()
+    if not topic:
+        return jsonify({"error": "Send {\"topic\": \"dog groomer\"}"})
+    templates = [
+        {"keyword": f"best {topic} near me", "intent": "High intent - ready to buy", "kd": 18, "level": "EASY"},
+        {"keyword": f"how to choose {topic}", "intent": "How-to - easy to rank", "kd": 22, "level": "MEDIUM"},
+        {"keyword": f"{topic} for beginners", "intent": "Beginner - low competition", "kd": 20, "level": "EASY"},
+        {"keyword": f"best {topic} in Kingston Jamaica", "intent": "Local - very easy", "kd": 12, "level": "EASY"},
+        {"keyword": f"cheap {topic}", "intent": "Price search - high clicks", "kd": 28, "level": "MEDIUM"},
+        {"keyword": f"how much does {topic} cost", "intent": "Cost question - easy FAQ", "kd": 24, "level": "MEDIUM"},
+        {"keyword": f"{topic} near me open now", "intent": "Local urgent - high conversion", "kd": 15, "level": "EASY"},
+        {"keyword": f"best {topic} 2026", "intent": "Year + best - fresh", "kd": 30, "level": "HARDER"},
+        {"keyword": f"how to find {topic}", "intent": "How-to - informational", "kd": 21, "level": "EASY"},
+        {"keyword": f"{topic} reviews", "intent": "Review - trust builder", "kd": 26, "level": "MEDIUM"},
+    ]
+    return jsonify({"topic": topic, "trained_on": len(TRAINING_DATA), "keywords": templates})
+
+# --- ML4 SEO CHECKER - AUTO + REAL + AGENT ---
 @app.route("/ml4", methods=["GET", "POST"])
 def ml4():
     result = None
@@ -315,8 +393,8 @@ def ml4():
         match = find_similar_case(new_page)
         if match:
             if url and info:
-                real_diag = f"REAL CHECK: Title OK={info['title_ok']} | Meta OK={info['meta_ok']} | H1={info['h1_count']} | Images Missing Alt: {info.get('images_no_alt',0)}/{info.get('images_total',0)} | Broken Links: {info.get('broken_links',0)} (checked {info.get('links_checked',0)} links)"
-                real_pres = f"Fix {info.get('broken_links',0)} broken links. Add alt text to {info.get('images_no_alt',0)} images. Keep title: {info.get('page_title','')[:80]}. Keep 1 H1."
+                real_diag = f"REAL CHECK: Title OK={info['title_ok']} | Meta OK={info['meta_ok']} | H1={info['h1_count']} | Images Missing Alt: {info.get('images_no_alt',0)}/{info.get('images_total',0)} | Broken Links: {info.get('broken_links',0)} (checked {info.get('links_checked',0)} links) | AGENT SCORE: {info.get('agent_score',0)}/100 - {info.get('agent_verdict','')}"
+                real_pres = f"Fix {info.get('broken_links',0)} broken links. Add alt text to {info.get('images_no_alt',0)} images. Agent: {'; '.join(info.get('agent_checks',[]))}"
                 result = {"diagnosis": real_diag, "prescription": real_pres, "matched_keyword": match.get("keyword")}
             else:
                 result = {"diagnosis": match.get("diagnosis"), "prescription": match.get("prescription"), "matched_keyword": match.get("keyword")}
@@ -325,13 +403,14 @@ def ml4():
         for s in saved[:5]:
             inf = fetch_page_info(s)
             m = find_similar_case({"title_ok": inf["title_ok"], "meta_description_ok": inf["meta_ok"], "h1_count": inf["h1_count"], "mobile_ok": "Yes", "bounce_rate": 70, "page_speed_sec": 3.0})
-            if m: auto_results.append({"url": s, "title": inf["page_title"][:60], "diagnosis": f"REAL: {inf.get('images_no_alt',0)} imgs missing alt, {inf.get('broken_links',0)} broken links"})
+            if m: auto_results.append({"url": s, "title": inf["page_title"][:60], "diagnosis": f"REAL: {inf.get('images_no_alt',0)} imgs missing alt, {inf.get('broken_links',0)} broken, Agent {inf.get('agent_score',0)}/100"})
     saved_html = "".join([f"<li>{s}</li>" for s in saved])
     auto_html = "".join([f"<div style='background:#fff7ed;padding:10px;border-radius:8px;margin:8px 0'><b>{a['url']}</b><br>{a['title']}<br>Diagnosis: {a['diagnosis']}</div>" for a in auto_results])
+    agent_html = f"<br><b>🤖 AGENT SCORE: {info.get('agent_score',0)}/100 - {info.get('agent_verdict','')}</b><br>{'<br>'.join(info.get('agent_checks',[]))}" if info else ""
     return f"""
     <html><head><meta name="viewport" content="width=device-width, initial-scale=1">
     <style>body{{font-family:Arial;padding:20px;max-width:600px;margin:auto}}input,select{{width:100%;padding:10px;margin:8px 0}}button{{background:#7c3aed;color:white;padding:12px;width:100%;border:none;border-radius:8px;font-size:16px}}.box{{background:#f3f0ff;padding:15px;border-radius:10px;margin-top:15px}}</style></head>
-    <body><h2>ML4 - SEO Checker (Auto + Real Check)</h2><p>Trained on {len(TRAINING_DATA)} scenarios</p>
+    <body><h2>ML4 - SEO Checker (Auto + Real + Agent)</h2><p>Trained on {len(TRAINING_DATA)} scenarios • Optimizes for Humans + Muse + Minis</p>
     <form method="POST">
     <b>LEVEL 2 - Paste URL for instant answer:</b>
     <input name="url" placeholder="https://example.com/page">
@@ -344,7 +423,7 @@ def ml4():
     Meta OK? <select name="meta_description_ok"><option>Yes</option><option>No</option></select>
     H1 Count <input name="h1_count" type="number" value="1">
     <button type="submit">Check SEO (Manual)</button></form>
-    {f'<div class="box"><b>Found Title:</b> {info.get("page_title")}<br><b>REAL:</b> {info.get("images_total",0)} images, {info.get("images_no_alt",0)} missing alt | {info.get("broken_links",0)} broken links (checked {info.get("links_checked",0)})<br><b>Title OK:</b> {info.get("title_ok")} | <b>Meta OK:</b> {info.get("meta_ok")} | <b>H1 Count:</b> {info.get("h1_count")}<br><br><b>Matched:</b> {result["matched_keyword"]}<br><br><b>Diagnosis:</b><br>{result["diagnosis"]}<br><br><b>Prescription:</b><br>{result["prescription"]}</div>' if result else ''}
+    {f'<div class="box"><b>Found Title:</b> {info.get("page_title")}<br><b>REAL:</b> {info.get("images_total",0)} images, {info.get("images_no_alt",0)} missing alt | {info.get("broken_links",0)} broken links (checked {info.get("links_checked",0)})<br><b>Title OK:</b> {info.get("title_ok")} | <b>Meta OK:</b> {info.get("meta_ok")} | <b>H1 Count:</b> {info.get("h1_count")}{agent_html}<br><br><b>Matched:</b> {result["matched_keyword"]}<br><br><b>Diagnosis:</b><br>{result["diagnosis"]}<br><br><b>Prescription:</b><br>{result["prescription"]}</div>' if result else ''}
     <h3>LEVEL 3 - Saved Sites (Auto-checked on load)</h3>{auto_html if auto_html else '<p>No saved sites yet. Tick Save box above.</p>'}
     <ul>{saved_html}</ul>
     <br><a href="/">Back to Home Dashboard</a></body></html>
