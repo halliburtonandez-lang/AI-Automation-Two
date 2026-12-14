@@ -1,5 +1,5 @@
 from flask import Flask, request, jsonify, render_template_string
-import json, os, glob
+import json, os, glob, urllib.request, re
 from datetime import datetime
 
 app = Flask(__name__)
@@ -61,6 +61,28 @@ def safe_num(v, default):
     except:
         return default
 
+# --- LEVEL 2 + 3 HELPERS ---
+SAVED_FILE = "saved_sites.json"
+def load_saved():
+    try:
+        with open(SAVED_FILE) as f: return json.load(f)
+    except: return []
+def save_saved(sites):
+    with open(SAVED_FILE, "w") as f: json.dump(sites, f)
+
+def fetch_page_info(url):
+    if not url.startswith("http"): url = "https://" + url
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        html = urllib.request.urlopen(req, timeout=10).read().decode("utf-8", errors="ignore")
+        title = re.search(r"<title>(.*?)</title>", html, re.I|re.S)
+        meta = re.search(r'<meta[^>]*name=["\']description["\'][^>]*content=["\'](.*?)["\']', html, re.I)
+        if not meta: meta = re.search(r'<meta[^>]*content=["\'](.*?)["\'][^>]*name=["\']description["\']', html, re.I)
+        h1s = re.findall(r"<h1[^>]*>", html, re.I)
+        return {"page_title": title.group(1).strip() if title else "", "meta_ok": "Yes" if meta else "No", "title_ok": "Yes" if title and len(title.group(1).strip())>10 else "No", "h1_count": len(h1s), "url": url}
+    except Exception as e:
+        return {"page_title": "", "meta_ok": "No", "title_ok": "No", "h1_count": 1, "url": url, "error": str(e)}
+
 STYLE = """
 <style>
 * { box-sizing:border-box; font-family:'Segoe UI', Arial, sans-serif; }
@@ -89,7 +111,7 @@ DASH = """
 <div class="card"><h3>🔍 ML1 Keyword Finder</h3><p>Coming Soon</p></div>
 <div class="card"><h3>✍️ ML2 Title Generator</h3><p>Coming Soon</p></div>
 <div class="card"><h3>📅 ML3 Content Planner</h3><p>Coming Soon</p></div>
-<div class="card"><h3>✅ ML4 SEO Checker</h3><p>Coming Soon</p></div>
+<div class="card" style="border:2px solid #7c3aed"><h3>✅ ML4 SEO Checker - AUTO</h3><p>Paste URL → Get Answer Instantly + Auto-Check Saved Sites</p><form action="/ml4" method="POST"><input name="url" placeholder="https://example.com/page" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px" required><input name="bounce_rate" type="hidden" value="70"><input name="page_speed_sec" type="hidden" value="3.0"><button type="submit" style="background:#7c3aed">Check SEO Now →</button></form><a href="/ml4">Open Full ML4 Page →</a></div>
 <div class="card"><h3>🕵️ ML5 Competitor Spy</h3><p>Coming Soon</p></div>
 <div class="card dark"><h3>🩺 ML6 Console Doctor</h3><p>Paste Search Console data. I remember EVERY check.</p>
 <textarea id="data">Query, Impressions, Clicks, Position
@@ -152,13 +174,12 @@ def analyze():
     raw = request.json.get("data","")
     history = load_history()
     html=""
-    rows = []  # for summary
+    rows = []
     for line in raw.strip().split("\n"):
         if not line.strip(): continue
         parts=[x.strip() for x in line.split(",")]
         if len(parts) < 2: continue
         kw = parts[0]
-        # FIX 1: Skip header row
         if kw.lower() in ("query", "keyword", "queries"):
             continue
         if kw.lower().startswith("query,"):
@@ -169,7 +190,6 @@ def analyze():
         warn = ""
         if len(parts) < 4 or "?" in line:
             warn = "<br><small style='color:orange'>⚠️ Position was ? - used 29.5.</small>"
-        # FIX 2: Correct logic order - check 0 impressions FIRST
         if imp == 0:
             diag="No Data - Ignore"; pres=f"Google showed '{kw}' 0 times. Skip this row."
         elif imp > 50 and clicks == 0 and pos > 20:
@@ -207,14 +227,11 @@ def analyze():
         html="<div class='result'>No valid lines. Use: keyword, impressions, clicks, position</div>"
         save_history(history)
         return jsonify({"html":html})
-    # FIX 3: Overall Recommendation Summary - like ChatGPT
     total_imp = sum(r["imp"] for r in rows)
     total_clicks = sum(r["clicks"] for r in rows)
-    # Primary = highest impressions
     rows_sorted = sorted(rows, key=lambda x: x["imp"], reverse=True)
     primary = rows_sorted[0]["kw"] if rows_sorted else ""
     secondaries = ", ".join([r["kw"] for r in rows_sorted[1:4]]) if len(rows_sorted) > 1 else ""
-    # Quick win = closest to Page 1 (lowest position > 10)
     page2 = [r for r in rows if r["pos"] > 10]
     quick_win = min(page2, key=lambda x: x["pos"])["kw"] if page2 else primary
     quick_win_pos = min(page2, key=lambda x: x["pos"])["pos"] if page2 else ""
@@ -238,7 +255,7 @@ def undo():
         save_history(history)
         return jsonify({"message": f"Undone! Removed Pos {removed['position']} from {removed['date']}."})
     return jsonify({"message": "Nothing to undo."})
-# --- SEO AI PREDICT ---
+
 @app.route("/api/seo_predict", methods=["POST"])
 def seo_predict():
     data = request.get_json(force=True)
@@ -256,39 +273,52 @@ def seo_predict():
 @app.route("/api/training_count")
 def training_count():
     return jsonify({"loaded_scenarios": len(TRAINING_DATA)})
-# --- ML4 SEO CHECKER ---
+
+# --- ML4 SEO CHECKER - AUTO URL + SAVED SITES (Level 2 + 3) ON SAME DASHBOARD ---
 @app.route("/ml4", methods=["GET", "POST"])
 def ml4():
     result = None
+    info = None
+    saved = load_saved()
     if request.method == "POST":
-        try:
-            new_page = {
-                "title_ok": request.form.get("title_ok", "No"),
-                "meta_description_ok": request.form.get("meta_description_ok", "No"),
-                "h1_count": int(request.form.get("h1_count", 1)),
-                "mobile_ok": request.form.get("mobile_ok", "Yes"),
-                "bounce_rate": float(request.form.get("bounce_rate", 70)),
-                "page_speed_sec": float(request.form.get("page_speed_sec", 3.0)),
-            }
-            match = find_similar_case(new_page)
-            if match:
-                result = {"diagnosis": match.get("diagnosis"), "prescription": match.get("prescription"), "matched_keyword": match.get("keyword")}
-        except Exception as e:
-            result = {"diagnosis": f"Error: {e}", "prescription": "Check your numbers and try again", "matched_keyword": ""}
+        url = request.form.get("url", "").strip()
+        if request.form.get("save_site") and url and url not in saved:
+            saved.append(url); save_saved(saved)
+        if url:
+            info = fetch_page_info(url)
+            new_page = {"title_ok": info["title_ok"], "meta_description_ok": info["meta_ok"], "h1_count": info["h1_count"], "mobile_ok": request.form.get("mobile_ok", "Yes"), "bounce_rate": float(request.form.get("bounce_rate", 70) or 70), "page_speed_sec": float(request.form.get("page_speed_sec", 3.0) or 3.0)}
+        else:
+            new_page = {"title_ok": request.form.get("title_ok", "No"), "meta_description_ok": request.form.get("meta_description_ok", "No"), "h1_count": int(request.form.get("h1_count", 1)), "mobile_ok": request.form.get("mobile_ok", "Yes"), "bounce_rate": float(request.form.get("bounce_rate", 70) or 70), "page_speed_sec": float(request.form.get("page_speed_sec", 3.0) or 3.0)}
+        match = find_similar_case(new_page)
+        if match: result = {"diagnosis": match.get("diagnosis"), "prescription": match.get("prescription"), "matched_keyword": match.get("keyword")}
+    auto_results = []
+    if request.method == "GET" and saved:
+        for s in saved[:5]:
+            inf = fetch_page_info(s)
+            m = find_similar_case({"title_ok": inf["title_ok"], "meta_description_ok": inf["meta_ok"], "h1_count": inf["h1_count"], "mobile_ok": "Yes", "bounce_rate": 70, "page_speed_sec": 3.0})
+            if m: auto_results.append({"url": s, "title": inf["page_title"][:60], "diagnosis": m.get("diagnosis")})
+    saved_html = "".join([f"<li>{s}</li>" for s in saved])
+    auto_html = "".join([f"<div style='background:#fff7ed;padding:10px;border-radius:8px;margin:8px 0'><b>{a['url']}</b><br>{a['title']}<br>Diagnosis: {a['diagnosis']}</div>" for a in auto_results])
     return f"""
     <html><head><meta name="viewport" content="width=device-width, initial-scale=1">
     <style>body{{font-family:Arial;padding:20px;max-width:600px;margin:auto}}input,select{{width:100%;padding:10px;margin:8px 0}}button{{background:#7c3aed;color:white;padding:12px;width:100%;border:none;border-radius:8px;font-size:16px}}.box{{background:#f3f0ff;padding:15px;border-radius:10px;margin-top:15px}}</style></head>
-    <body><h2>ML4 - SEO Checker</h2><p>Trained on {len(TRAINING_DATA)} scenarios</p>
+    <body><h2>ML4 - SEO Checker (Auto)</h2><p>Trained on {len(TRAINING_DATA)} scenarios</p>
     <form method="POST">
-    Title OK? <select name="title_ok"><option>Yes</option><option>No</option></select>
-    Meta Description OK? <select name="meta_description_ok"><option>Yes</option><option>No</option></select>
-    H1 Count <input name="h1_count" type="number" value="1">
-    Mobile OK? <select name="mobile_ok"><option>Yes</option><option>No</option></select>
+    <b>LEVEL 2 - Paste URL for instant answer:</b>
+    <input name="url" placeholder="https://example.com/page">
+    <label><input type="checkbox" name="save_site" style="width:auto"> Save this site for auto-check (Level 3)</label>
     Bounce Rate % <input name="bounce_rate" type="number" value="70">
     Page Speed (sec) <input name="page_speed_sec" type="number" step="0.1" value="3.0">
     <button type="submit">Check SEO</button></form>
-    {f'<div class="box"><b>Matched:</b> {result["matched_keyword"]}<br><br><b>Diagnosis:</b><br>{result["diagnosis"]}<br><br><b>Prescription:</b><br>{result["prescription"]}</div>' if result else ''}
-    <br><a href="/">Back to Home</a></body></html>
+    <hr><b>OR Manual (no URL):</b>
+    <form method="POST">Title OK? <select name="title_ok"><option>Yes</option><option>No</option></select>
+    Meta OK? <select name="meta_description_ok"><option>Yes</option><option>No</option></select>
+    H1 Count <input name="h1_count" type="number" value="1">
+    <button type="submit">Check SEO (Manual)</button></form>
+    {f'<div class="box"><b>Found Title:</b> {info.get("page_title")}<br><b>Title OK:</b> {info.get("title_ok")} | <b>Meta OK:</b> {info.get("meta_ok")} | <b>H1 Count:</b> {info.get("h1_count")}<br><br><b>Matched:</b> {result["matched_keyword"]}<br><br><b>Diagnosis:</b><br>{result["diagnosis"]}<br><br><b>Prescription:</b><br>{result["prescription"]}</div>' if result else ''}
+    <h3>LEVEL 3 - Saved Sites (Auto-checked on load)</h3>{auto_html if auto_html else '<p>No saved sites yet. Tick Save box above.</p>'}
+    <ul>{saved_html}</ul>
+    <br><a href="/">Back to Home Dashboard</a></body></html>
     """
 if __name__=="__main__":
     app.run(host="0.0.0.0", port=10000)
