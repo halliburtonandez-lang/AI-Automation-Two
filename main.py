@@ -238,6 +238,24 @@ def undo():
         save_history(history)
         return jsonify({"message": f"Undone! Removed Pos {removed['position']} from {removed['date']}."})
     return jsonify({"message": "Nothing to undo."})
+# --- SEO AI PREDICT ---
+@app.route("/api/seo_predict", methods=["POST"])
+def seo_predict():
+    data = request.get_json(force=True)
+    match = find_similar_case(data)
+    if not match:
+        return jsonify({"error": "No training data loaded", "loaded": len(TRAINING_DATA)})
+    return jsonify({
+        "loaded_scenarios": len(TRAINING_DATA),
+        "matched_keyword": match.get("keyword"),
+        "diagnosis": match.get("diagnosis"),
+        "prescription": match.get("prescription"),
+        "matched_case": match
+    })
+
+@app.route("/api/training_count")
+def training_count():
+    return jsonify({"loaded_scenarios": len(TRAINING_DATA)})
 
 if __name__=="__main__":
     app.run(host="0.0.0.0", port=10000)
