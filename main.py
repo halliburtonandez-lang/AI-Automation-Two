@@ -43,6 +43,7 @@ button.clear-btn { background:#64748b; margin-top:10px; display:none; }
 input.undo-input { width:100%; padding:12px; border-radius:10px; border:1px solid #ddd; margin-top:10px; color:#111; }
 textarea { width:100%; height:140px; padding:12px; border-radius:10px; border:1px solid #ddd; }
 .result { background:#f8fafc; padding:12px; border-radius:10px; margin-top:10px; border-left:4px solid #2563eb; color:#111; }
+.summary { background:#dcfce7; padding:16px; border-radius:10px; margin-top:10px; border-left:4px solid #16a34a; color:#111; }
 #undoBox { display:none; background:rgba(255,255,255,0.12); padding:12px; border-radius:12px; margin-top:10px; }
 </style>
 """
@@ -57,8 +58,14 @@ DASH = """
 <div class="card"><h3>✅ ML4 SEO Checker</h3><p>Coming Soon</p></div>
 <div class="card"><h3>🕵️ ML5 Competitor Spy</h3><p>Coming Soon</p></div>
 <div class="card dark"><h3>🩺 ML6 Console Doctor</h3><p>Paste Search Console data. I remember EVERY check.</p>
-<textarea id="data">rank finder, 125, 0, 38
-easy rank, 19, 1, 32</textarea><br><br>
+<textarea id="data">Query, Impressions, Clicks, Position
+yahoo rank checker, 66, 0, 38.3
+yahoo ranking checker, 59, 0, 39.0
+yahoo ranking check, 25, 0, 41.6
+yahoo keyword ranking, 19, 0, 39.5
+yahoo keyword rank checker, 17, 0, 39.6
+yahoo rank tracker, 13, 0, 34.8
+walmart checker, 12, 1, 12.5</textarea><br><br>
 <button type="button" id="analyzeBtn">✨ Analyze My Console</button>
 <button type="button" class="undo-toggle" id="undoToggleBtn">↩️ Undo ▼ (Open / Close)</button>
 <div id="undoBox">
@@ -111,23 +118,39 @@ def analyze():
     raw = request.json.get("data","")
     history = load_history()
     html=""
+    rows = []  # for summary
     for line in raw.strip().split("\n"):
         if not line.strip(): continue
         parts=[x.strip() for x in line.split(",")]
         if len(parts) < 2: continue
         kw = parts[0]
+        # FIX 1: Skip header row
+        if kw.lower() in ("query", "keyword", "queries"):
+            continue
+        if kw.lower().startswith("query,"):
+            continue
         imp = int(safe_num(parts[1] if len(parts)>1 else 0, 0))
         clicks = int(safe_num(parts[2] if len(parts)>2 else 0, 0))
         pos = safe_num(parts[3] if len(parts)>3 else 29.5, 29.5)
         warn = ""
         if len(parts) < 4 or "?" in line:
             warn = "<br><small style='color:orange'>⚠️ Position was ? - used 29.5.</small>"
-        if imp>100 and clicks==0:
-            diag="Page 2+ - Need New Article"; pres=f"Write new article targeting '{kw}' - 800 words."
-        elif pos>30:
+        # FIX 2: Correct logic order - check 0 impressions FIRST
+        if imp == 0:
+            diag="No Data - Ignore"; pres=f"Google showed '{kw}' 0 times. Skip this row."
+        elif imp > 50 and clicks == 0 and pos > 20:
             diag="Not Ranking - Too Far Down"; pres=f"Add '{kw}' to H1, add 500 words, add 2 internal links."
-        else:
+        elif pos > 30:
+            diag="Not Ranking - Too Far Down"; pres=f"Add '{kw}' to H1, add 500 words, add 2 internal links."
+        elif pos > 10 and clicks == 0:
+            diag="Page 2 - Close"; pres=f"Add '{kw}' to Title, add FAQ to push to Page 1."
+        elif pos > 10:
+            diag="Page 2 - Close"; pres=f"Add '{kw}' to Title, add FAQ to push to Page 1."
+        elif pos <= 10 and clicks > 0:
             diag="Good - Keep Optimizing"; pres=f"Keep '{kw}' - add FAQ to push to Top 3."
+        else:
+            diag="Page 2+ - Need New Article"; pres=f"Write new article targeting '{kw}' - 800 words."
+        rows.append({"kw": kw, "imp": imp, "clicks": clicks, "pos": pos})
         if kw not in history:
             history[kw]=[]
         if isinstance(history[kw], dict):
@@ -148,6 +171,25 @@ def analyze():
         html+=f"<div class='result'><b>{kw}</b> | Imp:{imp} | Clicks:{clicks} | Pos:{pos}<br><b>DIAGNOSIS:</b> {diag}<br><b>PRESCRIPTION:</b> {pres}{mem}{warn}</div>"
     if not html:
         html="<div class='result'>No valid lines. Use: keyword, impressions, clicks, position</div>"
+        save_history(history)
+        return jsonify({"html":html})
+    # FIX 3: Overall Recommendation Summary - like ChatGPT
+    total_imp = sum(r["imp"] for r in rows)
+    total_clicks = sum(r["clicks"] for r in rows)
+    # Primary = highest impressions
+    rows_sorted = sorted(rows, key=lambda x: x["imp"], reverse=True)
+    primary = rows_sorted[0]["kw"] if rows_sorted else ""
+    secondaries = ", ".join([r["kw"] for r in rows_sorted[1:4]]) if len(rows_sorted) > 1 else ""
+    # Quick win = closest to Page 1 (lowest position > 10)
+    page2 = [r for r in rows if r["pos"] > 10]
+    quick_win = min(page2, key=lambda x: x["pos"])["kw"] if page2 else primary
+    quick_win_pos = min(page2, key=lambda x: x["pos"])["pos"] if page2 else ""
+    summary = f"""<div class='summary'><b>📊 OVERALL RECOMMENDATION</b><br>
+    <b>Primary Keyword:</b> {primary}<br>
+    <b>Secondary Keywords:</b> {secondaries}<br>
+    <b>Biggest Opportunity:</b> Turn {total_imp} impressions into clicks (currently {total_clicks} clicks)<br>
+    <b>Quick Win:</b> Fix '{quick_win}' first - Position {quick_win_pos}, closest to Page 1</div>"""
+    html = summary + html
     save_history(history)
     return jsonify({"html":html})
 
