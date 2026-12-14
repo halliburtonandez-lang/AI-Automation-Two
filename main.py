@@ -1,9 +1,43 @@
 from flask import Flask, request, jsonify, render_template_string
-import json, os
+import json, os, glob
 from datetime import datetime
 
 app = Flask(__name__)
 HISTORY_FILE = "history.json"
+
+# --- SEO TRAINING DATA LOADER ---
+def load_training_data():
+    all_data = []
+    for file in sorted(glob.glob("training_data_*.json")):
+        try:
+            with open(file, 'r') as f:
+                data = json.load(f)
+                if isinstance(data, list):
+                    all_data.extend(data)
+        except:
+            pass
+    return all_data
+
+TRAINING_DATA = load_training_data()
+
+def find_similar_case(new_page):
+    best = None
+    best_score = -1
+    for case in TRAINING_DATA:
+        try:
+            score = 0
+            if str(case.get("title_ok")) == str(new_page.get("title_ok")): score += 1
+            if str(case.get("meta_description_ok")) == str(new_page.get("meta_description_ok")): score += 1
+            if str(case.get("h1_count")) == str(new_page.get("h1_count")): score += 1
+            if str(case.get("mobile_ok")) == str(new_page.get("mobile_ok")): score += 1
+            if abs(float(case.get("bounce_rate", 0)) - float(new_page.get("bounce_rate", 0))) < 10: score += 1
+            if abs(float(case.get("page_speed_sec", 0)) - float(new_page.get("page_speed_sec", 0))) < 1: score += 1
+            if score > best_score:
+                best_score = score
+                best = case
+        except:
+            pass
+    return best
 
 def load_history():
     if os.path.exists(HISTORY_FILE):
