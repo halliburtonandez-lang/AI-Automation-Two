@@ -256,6 +256,39 @@ def seo_predict():
 @app.route("/api/training_count")
 def training_count():
     return jsonify({"loaded_scenarios": len(TRAINING_DATA)})
-
+# --- ML4 SEO CHECKER ---
+@app.route("/ml4", methods=["GET", "POST"])
+def ml4():
+    result = None
+    if request.method == "POST":
+        try:
+            new_page = {
+                "title_ok": request.form.get("title_ok", "No"),
+                "meta_description_ok": request.form.get("meta_description_ok", "No"),
+                "h1_count": int(request.form.get("h1_count", 1)),
+                "mobile_ok": request.form.get("mobile_ok", "Yes"),
+                "bounce_rate": float(request.form.get("bounce_rate", 70)),
+                "page_speed_sec": float(request.form.get("page_speed_sec", 3.0)),
+            }
+            match = find_similar_case(new_page)
+            if match:
+                result = {"diagnosis": match.get("diagnosis"), "prescription": match.get("prescription"), "matched_keyword": match.get("keyword")}
+        except Exception as e:
+            result = {"diagnosis": f"Error: {e}", "prescription": "Check your numbers and try again", "matched_keyword": ""}
+    return f"""
+    <html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>body{{font-family:Arial;padding:20px;max-width:600px;margin:auto}}input,select{{width:100%;padding:10px;margin:8px 0}}button{{background:#7c3aed;color:white;padding:12px;width:100%;border:none;border-radius:8px;font-size:16px}}.box{{background:#f3f0ff;padding:15px;border-radius:10px;margin-top:15px}}</style></head>
+    <body><h2>ML4 - SEO Checker</h2><p>Trained on {len(TRAINING_DATA)} scenarios</p>
+    <form method="POST">
+    Title OK? <select name="title_ok"><option>Yes</option><option>No</option></select>
+    Meta Description OK? <select name="meta_description_ok"><option>Yes</option><option>No</option></select>
+    H1 Count <input name="h1_count" type="number" value="1">
+    Mobile OK? <select name="mobile_ok"><option>Yes</option><option>No</option></select>
+    Bounce Rate % <input name="bounce_rate" type="number" value="70">
+    Page Speed (sec) <input name="page_speed_sec" type="number" step="0.1" value="3.0">
+    <button type="submit">Check SEO</button></form>
+    {f'<div class="box"><b>Matched:</b> {result["matched_keyword"]}<br><br><b>Diagnosis:</b><br>{result["diagnosis"]}<br><br><b>Prescription:</b><br>{result["prescription"]}</div>' if result else ''}
+    <br><a href="/">Back to Home</a></body></html>
+    """
 if __name__=="__main__":
     app.run(host="0.0.0.0", port=10000)
