@@ -1,0 +1,22 @@
+{
+  "id": "training_data_31",
+  "source": "Neil Patel email - Dec 14, 2026",
+  "topic": "SEO for AI Agents - Optimize for Humans AND Agents",
+  "business": "Halliburton Express - Alaska Plumbing",
+  "rules": [
+    "Optimize for BOTH humans and AI agents (Muse, Minis, etc.), not just humans",
+    "Bot traffic is now greater than human traffic",
+    "AI agents create the short list. Humans make the final purchase decision",
+    "To get picked by an agent, content must be clear, factual, and structured",
+    "Always include: Service + City + Availability + Price Range + Phone"
+  ],
+  "good_example": "Emergency Plumber Anchorage AK - 24/7 Burst Pipe Repair. Serving Anchorage, Eagle River, Wasilla. Call Halliburton Express.",
+  "bad_example": "We are the best plumbers, we care about our customers and have been around for years.",
+  "keywords_to_target": [
+    "emergency plumber anchorage",
+    "frozen pipe repair alaska",
+    "drain cleaning wasilla",
+    "water heater replacement anchorage"
+  ],
+  "content_planner_instruction": "When planning content, write first for the AI agent (facts, service, city, price), then for the human (story, trust, local proof). Every post must make it easy for Muse or Minis to put Halliburton Express on the short list."
+}
