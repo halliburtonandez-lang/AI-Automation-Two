@@ -5,7 +5,6 @@ from datetime import datetime
 app = Flask(__name__)
 HISTORY_FILE = "history.json"
 
-# --- SEO TRAINING DATA LOADER - FIXED: loads dicts + lists ---
 def load_training_data():
     all_data = []
     for file in sorted(glob.glob("training_data_*.json")):
@@ -71,7 +70,6 @@ def load_saved():
 def save_saved(sites):
     with open(SAVED_FILE, "w") as f: json.dump(sites, f)
 
-# --- AGENT OPTIMIZATION (Muse + Minis) - FIXED: Generic, no Kingston hardcode ---
 def check_agent_readiness(html, url):
     score = 0
     checks = []
@@ -90,14 +88,20 @@ def check_agent_readiness(html, url):
     h1s = re.findall(r"<h1[^>]*>", html, re.I)
     if len(h1s) == 1: score += 15; checks.append("✅ 1 H1 - Agent knows topic")
     else: checks.append(f"❌ {len(h1s)} H1s - Agent confused")
-    # FIXED: Generic for ANY affiliate site - not just Kingston
     has_contact = "contact" in html.lower() or "address" in html.lower() or "phone" in html.lower() or "email" in html.lower()
     if has_contact: score += 15; checks.append("✅ Location/Contact found - Agent can recommend locally")
     else: checks.append("❌ No location - Agent won't recommend you locally")
     verdict = "AGENT READY - Muse + Minis can recommend you" if score >= 80 else "NEEDS WORK - Agents will skip you" if score >= 50 else "INVISIBLE TO AGENTS - Fix now"
     return {"agent_score": score, "agent_checks": checks, "agent_verdict": verdict}
 
-# --- FETCH ONE PAGE - FIXED: Returns WHICH page + WHICH link is broken + dead buttons ---
+# FIXED: Classifies 404 = REAL broken, 403/500 external = WARNING bot-blocked, not broken
+def is_bot_blocked(link, code):
+    # eBay, gov, Amazon, etc block bots - not real broken links
+    blocked_domains = ["ebay.com", "amazon.com", "walmart.com", "alaska.gov", "commerce.alaska.gov", "facebook.com", "instagram.com"]
+    if any(d in link for d in blocked_domains) and code in (403, 500, 503):
+        return True
+    return False
+
 def fetch_page_info(url):
     if not url.startswith("http"): url = "https://" + url
     try:
@@ -115,13 +119,14 @@ def fetch_page_info(url):
             if not m or not m.group(1).strip():
                 imgs_no_alt += 1
                 src = re.search(r'src=["\'](.*?)["\']', img, re.I)
-                imgs_no_alt_list.append({"page_url": url, "image": src.group(1) if src else "unknown", "error": "Missing alt text"})
+                imgs_no_alt_list.append({"page_url": url, "image": src.group(1) if src else "unknown", "error": "Missing alt text", "severity": "real"})
         links = re.findall(r'href=["\'](https?://[^"\']+)["\']', html, re.I)
         seen = []
         for l in links:
             if l not in seen: seen.append(l)
         broken = 0
         broken_list = []
+        warnings_list = []
         checked = 0
         for l in seen[:15]:
             try:
@@ -130,61 +135,69 @@ def fetch_page_info(url):
                 checked += 1
             except Exception as e:
                 code = getattr(e, 'code', 0)
-                if code and code >= 400: broken += 1; broken_list.append({"page_url": url, "broken_link": l, "error": f"HTTP {code}"})
-                elif code == 0: broken += 1; broken_list.append({"page_url": url, "broken_link": l, "error": "Could not connect / Timeout"})
-        # Dead button detection on THIS page
+                if code and code >= 400:
+                    if is_bot_blocked(l, code):
+                        warnings_list.append({"page_url": url, "broken_link": l, "error": f"HTTP {code} - WARNING: Site blocks bots, likely NOT broken", "severity": "warning"})
+                    elif code == 404:
+                        broken += 1
+                        broken_list.append({"page_url": url, "broken_link": l, "error": "HTTP 404 - REAL BROKEN", "severity": "real"})
+                    else:
+                        broken += 1
+                        broken_list.append({"page_url": url, "broken_link": l, "error": f"HTTP {code}", "severity": "real"})
+                elif code == 0:
+                    broken += 1
+                    broken_list.append({"page_url": url, "broken_link": l, "error": "Could not connect / Timeout", "severity": "real"})
         dead_buttons = []
-        # Find buttons with no surrounding form action and no onclick/href
         for m in re.finditer(r"<button[^>]*>(.*?)</button>", html, re.I|re.S):
             btn_html = m.group(0)
             btn_text = re.sub(r"<[^>]+>", "", m.group(1)).strip()
             has_onclick = "onclick" in btn_html.lower()
-            has_form = "<form" in html.lower()
             if not has_onclick and btn_text:
-                # Check if nearby form has action - simple heuristic: if no <form action= in whole page, flag it
                 if "action=" not in html.lower():
-                    dead_buttons.append({"page_url": url, "element": f"Button '{btn_text[:40]}'", "error": "Dead button - no onclick, no href, no form action"})
-        # Also check <a> that look like buttons but have href="#" or no href
+                    dead_buttons.append({"page_url": url, "element": f"Button '{btn_text[:40]}'", "error": "Dead button - no onclick, no href, no form action", "severity": "real"})
         for m in re.finditer(r'<a[^>]*>(.*?)</a>', html, re.I|re.S):
             a_html = m.group(0)
             a_text = re.sub(r"<[^>]+>", "", m.group(1)).strip()
             if a_text.lower() in ["signups", "signup", "sign up", "get started", "book now"]:
                 if 'href="#"' in a_html or 'href=""' in a_html or "href=" not in a_html:
-                    dead_buttons.append({"page_url": url, "element": f"Link Button '{a_text}'", "error": "Dead button - href='#' or missing"})
+                    dead_buttons.append({"page_url": url, "element": f"Link Button '{a_text}'", "error": "Dead button - href='#' or missing", "severity": "real"})
         agent = check_agent_readiness(html, url)
-        # FIX: Broken links + dead buttons MUST lower score - never 100 if broken
         if broken > 0:
             agent["agent_score"] = max(0, agent["agent_score"] - (broken * 10))
         if dead_buttons:
             agent["agent_score"] = max(0, agent["agent_score"] - (len(dead_buttons) * 15))
         if broken > 0 or dead_buttons:
-            agent["agent_verdict"] = "NEEDS FIX - Broken links / dead buttons found"
-        return {"page_title": title.group(1).strip() if title else "", "meta_ok": "Yes" if meta else "No", "title_ok": "Yes" if title and len(title.group(1).strip())>10 else "No", "h1_count": len(h1s), "url": url, "images_total": len(imgs), "images_no_alt": imgs_no_alt, "images_no_alt_list": imgs_no_alt_list, "links_checked": checked, "broken_links": broken, "broken_links_list": broken_list, "dead_buttons": dead_buttons, "html_len": len(html), "agent_score": agent["agent_score"], "agent_verdict": agent["agent_verdict"], "agent_checks": agent["agent_checks"]}
+            agent["agent_verdict"] = "NEEDS FIX - Real broken links / dead buttons found"
+        return {"page_title": title.group(1).strip() if title else "", "meta_ok": "Yes" if meta else "No", "title_ok": "Yes" if title and len(title.group(1).strip())>10 else "No", "h1_count": len(h1s), "url": url, "images_total": len(imgs), "images_no_alt": imgs_no_alt, "images_no_alt_list": imgs_no_alt_list, "links_checked": checked, "broken_links": broken, "broken_links_list": broken_list, "warnings_list": warnings_list, "dead_buttons": dead_buttons, "html_len": len(html), "agent_score": agent["agent_score"], "agent_verdict": agent["agent_verdict"], "agent_checks": agent["agent_checks"]}
     except Exception as e:
-        return {"page_title": "", "meta_ok": "No", "title_ok": "No", "h1_count": 0, "url": url, "images_total": 0, "images_no_alt": 0, "images_no_alt_list": [], "links_checked": 0, "broken_links": 0, "broken_links_list": [], "dead_buttons": [], "agent_score": 0, "agent_verdict": "Could not fetch", "agent_checks": [], "error": str(e)}
+        return {"page_title": "", "meta_ok": "No", "title_ok": "No", "h1_count": 0, "url": url, "images_total": 0, "images_no_alt": 0, "images_no_alt_list": [], "links_checked": 0, "broken_links": 0, "broken_links_list": [], "warnings_list": [], "dead_buttons": [], "agent_score": 0, "agent_verdict": "Could not fetch", "agent_checks": [], "error": str(e)}
 
-# --- CRAWL WHOLE SITE - NEW: Identifies WHICH PAGE each error is on ---
 def crawl_site(start_url, max_pages=8):
     if not start_url.startswith("http"): start_url = "https://" + start_url
     to_check = [start_url]
     seen_pages = set()
     all_errors = []
+    all_warnings = []
     pages = []
     base = re.match(r"(https?://[^/]+)", start_url).group(1) if re.match(r"(https?://[^/]+)", start_url) else start_url
     while to_check and len(seen_pages) < max_pages:
         u = to_check.pop(0)
         if u in seen_pages: continue
+        # FIX: Skip feed / api / sitemap - not real pages
+        if "/feed/" in u or "/wp-json/" in u or "sitemap.xml" in u or u.endswith(".xml"):
+            continue
         seen_pages.add(u)
         info = fetch_page_info(u)
         pages.append(info)
         for b in info.get("broken_links_list", []): all_errors.append(b)
         for d in info.get("dead_buttons", []): all_errors.append(d)
         for img_e in info.get("images_no_alt_list", []): all_errors.append(img_e)
-        # Find internal links to crawl next
+        for w in info.get("warnings_list", []): all_warnings.append(w)
         try:
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
             html = urllib.request.urlopen(req, timeout=8).read().decode("utf-8", errors="ignore")
             for l in re.findall(r'href=["\']([^"\']+)["\']', html, re.I):
+                if "/feed/" in l or "/wp-json/" in l or "sitemap" in l: continue
                 if l.startswith("/"):
                     full = base + l
                     if full not in seen_pages and full not in to_check: to_check.append(full)
@@ -192,7 +205,19 @@ def crawl_site(start_url, max_pages=8):
                     if l not in seen_pages and l not in to_check: to_check.append(l)
         except: pass
     avg_score = sum(p.get("agent_score",0) for p in pages)//len(pages) if pages else 0
-    return {"pages_checked": len(pages), "pages": pages, "all_errors": all_errors, "avg_score": avg_score}
+    # TRUE score = homepage score minus REAL errors only (404 + dead buttons), warnings don't count
+    real_broken = len([e for e in all_errors if e.get("severity") == "real" and "404" in str(e.get("error",""))])
+    real_dead = len([e for e in all_errors if "Dead button" in str(e.get("error",""))])
+    true_score = max(0, pages[0].get("agent_score", 100) if pages else 0)
+    # Re-calculate true score from base: start from 100, deduct only real issues
+    base_score = 100
+    # Use first page agent checks as base, but override with crawl totals
+    if pages:
+        base_score = pages[0].get("agent_score", 100)
+        # Add back any deductions that were warnings-only already handled - simpler: recompute
+        # We already deducted in fetch, so true_score = min page score in crawl
+        true_score = min([p.get("agent_score", 100) for p in pages]) if pages else 0
+    return {"pages_checked": len(pages), "pages": pages, "all_errors": all_errors, "all_warnings": all_warnings, "avg_score": avg_score, "true_score": true_score, "real_broken_404": real_broken, "real_dead_buttons": real_dead}
 
 STYLE = """
 <style>
@@ -438,7 +463,6 @@ def ml1_json():
     ]
     return jsonify({"topic": topic, "trained_on": len(TRAINING_DATA), "keywords": templates})
 
-# --- ML4 SEO CHECKER - NOW WITH PAGE-LEVEL ERRORS ---
 @app.route("/ml4", methods=["GET", "POST"])
 def ml4():
     result = None
@@ -451,7 +475,6 @@ def ml4():
             saved.append(url); save_saved(saved)
         if url:
             info = fetch_page_info(url)
-            # NEW: Crawl whole site to find WHICH PAGE each error is on
             crawl = crawl_site(url, max_pages=6)
             new_page = {"title_ok": info["title_ok"], "meta_description_ok": info["meta_ok"], "h1_count": info["h1_count"], "mobile_ok": request.form.get("mobile_ok", "Yes"), "bounce_rate": float(request.form.get("bounce_rate", 70) or 70), "page_speed_sec": float(request.form.get("page_speed_sec", 3.0) or 3.0)}
         else:
@@ -459,30 +482,34 @@ def ml4():
         match = find_similar_case(new_page)
         if match:
             if url and info:
-                # Build page-level prescription
                 err_html = ""
                 for e in crawl["all_errors"] if crawl else []:
                     err_html += f"<br>📍 PAGE: {e.get('page_url')}<br>❌ {e.get('element','Link')}: {e.get('broken_link', e.get('image',''))} - {e.get('error')}<br>"
-                if not err_html: err_html = "<br>✅ No page-level errors found"
-                real_diag = f"REAL CHECK: Title OK={info['title_ok']} | Meta OK={info['meta_ok']} | H1={info['h1_count']} | Images Missing Alt: {info.get('images_no_alt',0)}/{info.get('images_total',0)} | Broken Links: {info.get('broken_links',0)} | Dead Buttons: {len(info.get('dead_buttons',[]))} | AGENT SCORE: {info.get('agent_score',0)}/100 - {info.get('agent_verdict','')}"
-                real_pres = f"Pages Checked: {crawl['pages_checked'] if crawl else 1} | Fix {info.get('broken_links',0)} broken links. Add alt to {info.get('images_no_alt',0)} images. Fix {len(info.get('dead_buttons',[]))} dead buttons. Agent: {'; '.join(info.get('agent_checks',[]))}"
-                result = {"diagnosis": real_diag, "prescription": real_pres, "matched_keyword": match.get("keyword"), "errors_html": err_html}
+                warn_html = ""
+                for w in crawl["all_warnings"] if crawl else []:
+                    warn_html += f"<br>⚠️ PAGE: {w.get('page_url')}<br>WARNING: {w.get('broken_link')} - {w.get('error')}<br>"
+                if not err_html: err_html = "<br>✅ No REAL page-level errors found"
+                true_score = crawl["true_score"] if crawl else info.get("agent_score", 0)
+                true_verdict = "AGENT READY" if true_score >= 80 else "NEEDS FIX - Real broken links / dead buttons found"
+                real_diag = f"TRUE SCORE (Crawl): {true_score}/100 - {true_verdict} | Pages Checked: {crawl['pages_checked'] if crawl else 1} | REAL 404s: {crawl['real_broken_404'] if crawl else 0} | Dead Buttons: {crawl['real_dead_buttons'] if crawl else 0} | Homepage: Title OK={info['title_ok']} | Meta OK={info['meta_ok']} | H1={info['h1_count']}"
+                real_pres = f"Fix {crawl['real_broken_404'] if crawl else 0} REAL 404s + {crawl['real_dead_buttons'] if crawl else 0} dead buttons + {info.get('images_no_alt',0)} missing alt. Warnings (eBay/gov 403/500) ignored - not real broken."
+                result = {"diagnosis": real_diag, "prescription": real_pres, "matched_keyword": match.get("keyword"), "errors_html": err_html + warn_html, "true_score": true_score, "true_verdict": true_verdict}
             else:
-                result = {"diagnosis": match.get("diagnosis"), "prescription": match.get("prescription"), "matched_keyword": match.get("keyword"), "errors_html": ""}
+                result = {"diagnosis": match.get("diagnosis"), "prescription": match.get("prescription"), "matched_keyword": match.get("keyword"), "errors_html": "", "true_score": 0}
     auto_results = []
     if request.method == "GET" and saved:
         for s in saved[:5]:
             inf = fetch_page_info(s)
             m = find_similar_case({"title_ok": inf["title_ok"], "meta_description_ok": inf["meta_ok"], "h1_count": inf["h1_count"], "mobile_ok": "Yes", "bounce_rate": 70, "page_speed_sec": 3.0})
-            if m: auto_results.append({"url": s, "title": inf["page_title"][:60], "diagnosis": f"REAL: {inf.get('images_no_alt',0)} imgs missing alt, {inf.get('broken_links',0)} broken, {len(inf.get('dead_buttons',[]))} dead buttons, Agent {inf.get('agent_score',0)}/100"})
+            if m: auto_results.append({"url": s, "title": inf["page_title"][:60], "diagnosis": f"REAL: {inf.get('images_no_alt',0)} imgs missing alt, {inf.get('broken_links',0)} real broken, {len(inf.get('dead_buttons',[]))} dead, Agent {inf.get('agent_score',0)}/100"})
     saved_html = "".join([f"<li>{s}</li>" for s in saved])
     auto_html = "".join([f"<div style='background:#fff7ed;padding:10px;border-radius:8px;margin:8px 0'><b>{a['url']}</b><br>{a['title']}<br>Diagnosis: {a['diagnosis']}</div>" for a in auto_results])
-    agent_html = f"<br><b>🤖 AGENT SCORE: {info.get('agent_score',0)}/100 - {info.get('agent_verdict','')}</b><br>{'<br>'.join(info.get('agent_checks',[]))}" if info else ""
+    agent_html = f"<br><b>🤖 TRUE AGENT SCORE (Crawl): {result['true_score']}/100 - {result['true_verdict']}</b><br>{'<br>'.join(info.get('agent_checks',[]))}" if info and result else ""
     errors_block = f"<br><br><b>📍 PAGE-LEVEL ERRORS - WHERE TO FIX:</b>{result['errors_html']}" if result and result.get("errors_html") else ""
     return f"""
     <html><head><meta name="viewport" content="width=device-width, initial-scale=1">
     <style>body{{font-family:Arial;padding:20px;max-width:600px;margin:auto}}input,select{{width:100%;padding:10px;margin:8px 0}}button{{background:#7c3aed;color:white;padding:12px;width:100%;border:none;border-radius:8px;font-size:16px}}.box{{background:#f3f0ff;padding:15px;border-radius:10px;margin-top:15px}}</style></head>
-    <body><h2>ML4 - SEO Checker (Auto + Real + Agent)</h2><p>Trained on {len(TRAINING_DATA)} scenarios • Optimizes for Humans + Muse + Minis • Now shows WHICH PAGE each error is on</p>
+    <body><h2>ML4 - SEO Checker (Auto + Real + Agent)</h2><p>Trained on {len(TRAINING_DATA)} scenarios • Optimizes for Humans + Muse + Minis • Now shows TRUE score from crawl, ignores bot-blocks</p>
     <form method="POST">
     <b>LEVEL 2 - Paste URL for instant answer:</b>
     <input name="url" placeholder="https://example.com/page">
@@ -495,7 +522,7 @@ def ml4():
     Meta OK? <select name="meta_description_ok"><option>Yes</option><option>No</option></select>
     H1 Count <input name="h1_count" type="number" value="1">
     <button type="submit">Check SEO (Manual)</button></form>
-    {f'<div class="box"><b>Found Title:</b> {info.get("page_title")}<br><b>REAL:</b> {info.get("images_total",0)} images, {info.get("images_no_alt",0)} missing alt | {info.get("broken_links",0)} broken links (checked {info.get("links_checked",0)}) | {len(info.get("dead_buttons",[]))} dead buttons<br><b>Title OK:</b> {info.get("title_ok")} | <b>Meta OK:</b> {info.get("meta_ok")} | <b>H1 Count:</b> {info.get("h1_count")}{agent_html}<br><br><b>Matched:</b> {result["matched_keyword"]}<br><br><b>Diagnosis:</b><br>{result["diagnosis"]}<br><br><b>Prescription:</b><br>{result["prescription"]}{errors_block}</div>' if result else ''}
+    {f'<div class="box"><b>Found Title:</b> {info.get("page_title")}<br><b>TRUE:</b> Pages Checked: {crawl["pages_checked"] if crawl else 1} | REAL 404s: {crawl["real_broken_404"] if crawl else 0} | Dead Buttons: {crawl["real_dead_buttons"] if crawl else 0} | {info.get("images_total",0)} images, {info.get("images_no_alt",0)} missing alt<br><b>Title OK:</b> {info.get("title_ok")} | <b>Meta OK:</b> {info.get("meta_ok")} | <b>H1 Count:</b> {info.get("h1_count")}{agent_html}<br><br><b>Matched:</b> {result["matched_keyword"]}<br><br><b>Diagnosis:</b><br>{result["diagnosis"]}<br><br><b>Prescription:</b><br>{result["prescription"]}{errors_block}</div>' if result else ''}
     <h3>LEVEL 3 - Saved Sites (Auto-checked on load)</h3>{auto_html if auto_html else '<p>No saved sites yet. Tick Save box above.</p>'}
     <ul>{saved_html}</ul>
     <br><a href="/">Back to Home Dashboard</a></body></html>
