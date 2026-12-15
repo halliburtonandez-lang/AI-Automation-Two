@@ -1,0 +1,18 @@
+{
+  "id": "training_data_33",
+  "topic": "Page-Level Error Reporting",
+  "rule": "Never just say '1 broken link'. Always say WHERE.",
+  "required_output": {
+    "site": "URL checked",
+    "pages_checked": "number",
+    "errors": [
+      {
+        "page_url": "exact page where error is",
+        "element": "button, link, image, H1",
+        "error": "dead button, 404, missing alt",
+        "fix": "what to change"
+      }
+    ]
+  },
+  "rule_2": "If a button is clicked and does nothing, report it as: page_url + button text + 'dead button - no href/action'"
+}
