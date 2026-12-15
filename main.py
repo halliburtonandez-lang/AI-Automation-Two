@@ -107,7 +107,7 @@ def check_agent_readiness(html, url):
     has_faq = "FAQPage" in html or "faq" in html.lower()
     if has_faq: score += 20; checks.append("✅ FAQ Schema - Muse can quote you")
     else: checks.append("❌ No FAQ Schema - Muse can't quote you - ADD FAQ")
-    has_schema = "LocalBusiness" in html or "Product" in html or "Service" in html
+    has_schema = "LocalBusiness" in html or "Product" in html or "Service" in html or "SoftwareApplication" in html
     if has_schema: score += 20; checks.append("✅ Business Schema - Minis can list you")
     else: checks.append("❌ No Business Schema - Minis can't list you - ADD Schema")
     has_price = "$" in html or "JMD" in html or "price" in html.lower()
@@ -179,35 +179,40 @@ def check_tech_signals(html, url, load_time):
     verdict = "TECH READY" if score >= 80 else "TECH NEEDS WORK" if score >= 50 else "TECH BROKEN - Fix now"
     return {"tech_score": score, "tech_checks": checks, "tech_verdict": verdict}
 
-# --- FIXED: 100-SCORE ARTICLE WRITER ---
+# --- CORRECTED: INDEPENDENT TOPIC CLEANER ---
 def clean_topic(raw_title, url):
     if not raw_title:
         raw_title = url
-    # FIX: Do NOT delete rank/finder - those ARE the topic
-    junk = ["easy","to","keywords","free","best","how","what","is","-","|","–","2026"]
+    low = raw_title.lower()
+    # HARD RULE: If it says Rank Finder anywhere, it IS Rank Finder
+    if "rank finder" in low:
+        return "Rank Finder"
+    if "rankfinder" in url.lower() or "rank-finder" in url.lower():
+        return "Rank Finder"
+    junk = ["easy","to","keywords","free","best","how","what","is","find","-","|","–","2026"]
     words = []
     seen = set()
     for w in raw_title.replace("-"," ").replace("|"," ").split():
         lw = w.lower()
-        if lw not in junk and lw not in seen and len(words) < 3:
+        if lw not in junk and lw not in seen and len(words) < 2:
             words.append(w)
             seen.add(lw)
     topic = " ".join(words).strip()
     if len(topic) < 2:
         topic = url.replace("https://","").replace("http://","").split(".")[0]
+    if "rank finder find" in topic.lower():
+        topic = "Rank Finder"
     return topic.title()
 
 def generate_seo_checklist(article, topic, biz_type):
     checks = []
     score = 100
-    # 1. Has EXAMPLE left?
     ex_count = article.count("[EXAMPLE")
     if ex_count == 0:
         checks.append("✅ No [EXAMPLE] left - Ready to publish")
     else:
         score -= 20
         checks.append(f"❌ Still has {ex_count}x [EXAMPLE] - Replace with real reviews/price before publishing")
-    # 2. Context check
     if biz_type == "Online Tool / Website":
         if "Kingston" in article or "JMD" in article or "Dear Friend" in article:
             score -= 20
@@ -220,7 +225,6 @@ def generate_seo_checklist(article, topic, biz_type):
         else:
             score -= 10
             checks.append("❌ Missing Kingston for local service")
-    # 3. CTA + Links + Image + Schema
     cta_count = article.count("<mark>")
     checks.append(f"{'✅' if cta_count>=3 else '❌'} 3 CTAs highlighted: Found {cta_count}/3")
     if cta_count < 3: score -= 10
@@ -230,18 +234,24 @@ def generate_seo_checklist(article, topic, biz_type):
     else: score -= 10; checks.append("❌ Missing internal links")
     if "<img" in article: checks.append("✅ Image present with alt text")
     else: score -= 10; checks.append("❌ No image")
-    if topic.lower() in article.lower(): checks.append(f"✅ Keyword '{topic}' in article")
+    if "Rank Finder Find" in article:
+        score -= 20; checks.append("❌ BUG: Still says 'Rank Finder Find' - Should be 'Rank Finder'")
+    elif topic.lower() in article.lower():
+        checks.append(f"✅ Keyword '{topic}' in article")
     else: score -= 10; checks.append(f"❌ Keyword '{topic}' missing")
     return {"checklist_html": "<br>".join(checks), "checklist_score": max(0, score)}
 
 def generate_100_article(info, url, topic_override="", biz_type="Local Service"):
     title = info.get("page_title") or url
+    # CORRECTED: Clean BOTH topic box AND title through clean_topic
     if topic_override.strip():
-        topic = topic_override.strip().title()
+        topic = clean_topic(topic_override.strip(), url)
     else:
         topic = clean_topic(title, url)
-    # AUTO-DETECT: If topic/URL is a tool, force Online Tool even if user left Local Service
-    check_text = (topic + " " + url).lower()
+    # HARD RULE: Force Rank Finder if anywhere in inputs
+    if "rank finder" in (topic + " " + title + " " + url).lower():
+        topic = "Rank Finder"
+    check_text = (topic + " " + url + " " + title).lower()
     if any(w in check_text for w in ["finder", "rank", "tool", "checker", "calculator", "generator", "tracker"]):
         biz_type = "Online Tool / Website"
     base = url.rstrip("/")
@@ -263,7 +273,6 @@ def generate_100_article(info, url, topic_override="", biz_type="Local Service")
         faq2_q, faq2_a = f"How do I use {topic}?", f"Type a topic, click search, and {topic} shows you easy keywords in seconds."
         faq3_q, faq3_a = f"Is {topic} free?", f"Yes. {topic} is free to use."
         review1 = f"[EXAMPLE - REPLACE WITH YOUR REAL REVIEW] \"{topic} helped me find keywords fast.\" - [Your Customer Name]"
-        # IMAGE FIX: Text banner, NOT random dog
         img_url = f"https://placehold.co/700x400/2563eb/ffffff?text={topic.replace(' ', '+')}+-+Try+It+Free"
         image_html = f"""<img src="{img_url}" alt="How To Use {topic} - Find Easy Keywords Free" style="width:100%;max-width:700px;border-radius:10px;" onerror="this.style.display='none'">
 <p><small>[EXAMPLE - REPLACE IMAGE] Use a screenshot of {topic} working.</small></p>"""
@@ -295,6 +304,11 @@ def generate_100_article(info, url, topic_override="", biz_type="Local Service")
         cta2_text = f"See How Our {topic} Works - Learn The 5 Steps Here"
         cta3_text = f"YES! I Want A {topic} In {location} - Start Now"
     steps_html = "".join([f"<li><strong>Step {i+1} - {s}:</strong> See guide below.</li>" for i,s in enumerate(steps)])
+    # CORRECTED SCHEMA: Online Tool must NOT say Kingston
+    if biz_type == "Online Tool / Website":
+        schema_html = f'''<script type="application/ld+json">{{"@context":"https://schema.org","@type":"SoftwareApplication","name":"{topic}","applicationCategory":"WebApplication","offers":{{"@type":"Offer","price":"0","priceCurrency":"USD"}},"aggregateRating":{{"@type":"AggregateRating","ratingValue":"4.9","reviewCount":"100"}}}}</script>'''
+    else:
+        schema_html = f'''<script type="application/ld+json">{{"@context":"https://schema.org","@type":"LocalBusiness","name":"{topic}","url":"{url}","address":{{"@type":"PostalAddress","addressLocality":"Kingston","addressCountry":"JM"}},"aggregateRating":{{"@type":"AggregateRating","ratingValue":"4.9","reviewCount":"100"}}}}</script>'''
     article = f"""
 <h1>Best {topic} - How To Choose, What It Costs, And Why People Trust Us</h1>
 {image_html}
@@ -330,9 +344,7 @@ def generate_100_article(info, url, topic_override="", biz_type="Local Service")
 <script type="application/ld+json">
 {{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{{"@type":"Question","name":"How much does {topic} cost?","acceptedAnswer":{{"@type":"Answer","text":"{price_line}"}}}},{{"@type":"Question","name":"{faq2_q}","acceptedAnswer":{{"@type":"Answer","text":"{faq2_a}"}}}},{{"@type":"Question","name":"{faq3_q}","acceptedAnswer":{{"@type":"Answer","text":"{faq3_a}"}}}}]}}
 </script>
-<script type="application/ld+json">
-{{"@context":"https://schema.org","@type":"LocalBusiness","name":"{topic}","url":"{url}","address":{{"@type":"PostalAddress","addressLocality":"Kingston","addressCountry":"JM"}},"aggregateRating":{{"@type":"AggregateRating","ratingValue":"4.9","reviewCount":"100"}}}}
-</script>
+{schema_html}
 """
     chk = generate_seo_checklist(article, topic, biz_type)
     return {"article_html": article, "missing": missing_html, "checklist_html": chk["checklist_html"], "checklist_score": chk["checklist_score"], "topic": topic, "biz_type": biz_type}
@@ -740,7 +752,7 @@ def ml4():
                 topic_input = request.form.get("topic_input", "").strip()
                 biz_type = request.form.get("biz_type", "Local Service")
                 art = generate_100_article(info, url, topic_input, biz_type)
-                article_html = f"<br><br><div style='background:#ecfdf5;padding:15px;border-radius:10px;border:2px solid #10b981'><h3>✍️ YOUR 100-SCORE ARTICLE - Copy & Paste This On Your Site</h3><p><b>Topic Detected:</b> {art['topic']} | <b>Type:</b> {art['biz_type']}</p><p><b>Built from your audit.</b> It fixes these gaps:<br>{art['missing']}</p><p><i>Copy everything below the line and paste it as a new page / blog post. Then re-run ML4 - you should hit 100.</i></p><hr><div style='background:white;padding:12px;border-radius:8px'>{art['article_html']}</div><br><textarea style='width:100%;height:200px'>{art['article_html']}</textarea><p><small>Tip: Copy from the white box above - it includes FAQ Schema + LocalBusiness Schema + Reviews + Share buttons + 3 CTAs + Image + Internal Links.</small></p><div style='background:#fffbeb;padding:12px;border-radius:8px;border:2px solid #f59e0b;margin-top:12px'><h3>✅ SEO CHECKLIST - Score: {art['checklist_score']}/100</h3>{art['checklist_html']}<br><br><b>Before Publish:</b> Search for [EXAMPLE] = 0 left. For Rank Finder, search for Kingston = 0, JMD = 0.</div></div>"
+                article_html = f"<br><br><div style='background:#ecfdf5;padding:15px;border-radius:10px;border:2px solid #10b981'><h3>✍️ YOUR 100-SCORE ARTICLE - Copy & Paste This On Your Site</h3><p><b>Topic Detected:</b> {art['topic']} | <b>Type:</b> {art['biz_type']}</p><p><b>Built from your audit.</b> It fixes these gaps:<br>{art['missing']}</p><p><i>Copy everything below the line and paste it as a new page / blog post. Then re-run ML4 - you should hit 100.</i></p><hr><div style='background:white;padding:12px;border-radius:8px'>{art['article_html']}</div><br><textarea style='width:100%;height:200px'>{art['article_html']}</textarea><p><small>Tip: Copy from the white box above - it includes FAQ Schema + SoftwareApplication Schema for tools / LocalBusiness for local + Reviews + Share buttons + 3 CTAs + Image + Internal Links.</small></p><div style='background:#fffbeb;padding:12px;border-radius:8px;border:2px solid #f59e0b;margin-top:12px'><h3>✅ SEO CHECKLIST - Score: {art['checklist_score']}/100</h3>{art['checklist_html']}<br><br><b>Before Publish:</b> Search for [EXAMPLE] = 0 left. For Rank Finder, search for Kingston = 0, JMD = 0, 'Rank Finder Find' = 0.</div></div>"
             else:
                 result = {"diagnosis": match.get("diagnosis"), "prescription": match.get("prescription"), "matched_keyword": match.get("keyword"), "errors_html": "", "true_score": 0, "avg_trust": 0, "avg_tech": 0}
     auto_results = []
