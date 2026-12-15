@@ -179,7 +179,7 @@ def check_tech_signals(html, url, load_time):
     verdict = "TECH READY" if score >= 80 else "TECH NEEDS WORK" if score >= 50 else "TECH BROKEN - Fix now"
     return {"tech_score": score, "tech_checks": checks, "tech_verdict": verdict}
 
-# --- NEW: 100-SCORE ARTICLE WRITER - CTA + Internal Link + Image + Context ---
+# --- NEW: 100-SCORE ARTICLE WRITER - CTA + Internal Link + Image FIXED + Context ---
 def clean_topic(raw_title, url):
     if not raw_title:
         raw_title = url
@@ -218,7 +218,8 @@ def generate_100_article(info, url, topic_override="", biz_type="Local Service")
         faq2_q, faq2_a = f"How do I use {topic}?", f"Type a topic, click search, and {topic} shows you easy keywords in seconds."
         faq3_q, faq3_a = f"Is {topic} free?", f"Yes. {topic} is free to use."
         review1 = f"[EXAMPLE - REPLACE WITH YOUR REAL REVIEW] \"{topic} helped me find keywords fast.\" - [Your Customer Name]"
-        image_html = f"""<img src="/images/{topic.lower().replace(' ','-')}.jpg" alt="How To Use {topic} - Find Easy Keywords Free" style="width:100%;max-width:700px;border-radius:10px;">
+        # IMAGE FIX - picsum always loads, onerror hides if fails - NO broken icon
+        image_html = f"""<img src="https://picsum.photos/700/400?random={topic.lower().replace(' ','')}" alt="How To Use {topic} - Find Easy Keywords Free" style="width:100%;max-width:700px;border-radius:10px;" onerror="this.style.display='none'">
 <p><small>[EXAMPLE - REPLACE IMAGE] Use a screenshot of {topic} working.</small></p>"""
         opening = f"""<p><b>Let's be honest.</b></p>
 <p>Most people waste hours guessing. They pick a keyword, write a whole article, and get zero traffic. That's the starving crowd Gary Halbert talked about - hungry for traffic, but picking the wrong meal.</p>
@@ -237,7 +238,8 @@ def generate_100_article(info, url, topic_override="", biz_type="Local Service")
         faq2_q, faq2_a = f"How do I choose the best {topic} near me?", f"Check reviews, compare price, choose a {topic} in {location}."
         faq3_q, faq3_a = f"Do you serve {location}?", f"Yes. We serve {location} and nearby areas."
         review1 = f"[EXAMPLE - REPLACE WITH YOUR REAL REVIEW] \"Best {topic} I have used in {location}. Fast, clear price.\" - [Your Customer Name], {location}"
-        image_html = f"""<img src="/images/{topic.lower().replace(' ','-')}-kingston.jpg" alt="Best {topic} in {location} - Trusted {topic} Near You" style="width:100%;max-width:700px;border-radius:10px;">
+        # IMAGE FIX - picsum always loads, onerror hides if fails - NO broken icon
+        image_html = f"""<img src="https://picsum.photos/700/400?random={topic.lower().replace(' ','')}" alt="Best {topic} in {location} - Trusted {topic} Near You" style="width:100%;max-width:700px;border-radius:10px;" onerror="this.style.display='none'">
 <p><small>[EXAMPLE - REPLACE IMAGE] Use a real photo of YOUR work in {location}.</small></p>"""
         opening = f"""<p><b>Dear Friend in {location},</b></p>
 <p>Let me be blunt. Most people pick the first {topic} they see and regret it. They pay too much, wait too long, and the job still isn't done right.</p>
@@ -688,7 +690,6 @@ def ml4():
                 real_diag = f"TRUE SCORE (Crawl): {true_score}/100 - {true_verdict} | Pages: {crawl['pages_checked'] if crawl else 1} | Agent: {info.get('agent_score',0)}/100 | Trust: {avg_trust}/100 | Tech: {avg_tech}/100 - {info.get('tech_verdict','')} | Speed: {info.get('load_time',0)}s | REAL 404s: {crawl['real_broken_404'] if crawl else 0} | Dead Buttons: {crawl['real_dead_buttons'] if crawl else 0}"
                 real_pres = f"Fix {crawl['real_broken_404'] if crawl else 0} REAL 404s + {crawl['real_dead_buttons'] if crawl else 0} dead buttons + {info.get('images_no_alt',0)} missing alt. TRUST: {'; '.join(info.get('trust_checks',[]))} TECH: {'; '.join(info.get('tech_checks',[]))}"
                 result = {"diagnosis": real_diag, "prescription": real_pres, "matched_keyword": match.get("keyword"), "errors_html": err_html + warn_html, "true_score": true_score, "true_verdict": true_verdict, "avg_trust": avg_trust, "avg_tech": avg_tech}
-                # Build 100-score article from THIS audit - WITH topic + biz_type
                 topic_input = request.form.get("topic_input", "").strip()
                 biz_type = request.form.get("biz_type", "Local Service")
                 art = generate_100_article(info, url, topic_input, biz_type)
