@@ -70,6 +70,42 @@ def load_saved():
 def save_saved(sites):
     with open(SAVED_FILE, "w") as f: json.dump(sites, f)
 
+# --- NEW: TRUST CHECKS - From Neil Patel Dec 1 email - 10,392 people study ---
+def check_trust_signals(html, url):
+    low = html.lower()
+    checks = []
+    score = 100
+    # 63% - Reviews
+    has_reviews = any(x in low for x in ["review", "testimonial", "rating", "stars", "5 star", "4.9", "aggregateRating", "reviewcount"])
+    if has_reviews:
+        checks.append("✅ Reviews found - 63% need reviews to trust you")
+    else:
+        score -= 15
+        checks.append("❌ NO Reviews - 63% of buyers need reviews to remember you - ADD Reviews + Star Schema")
+    # 58% - Educational content
+    has_edu = any(x in low for x in ["how to", "guide", "tutorial", "faq", "steps", "learn", "tips"])
+    if has_edu:
+        checks.append("✅ Educational content found - 58% come back for useful content")
+    else:
+        score -= 15
+        checks.append("❌ NO Educational content - 58% need useful content to come back - ADD How-To / Guide / FAQ")
+    # 74% - Recommendation / Share / Testimonial with name
+    has_share = any(x in low for x in ["share", "refer", "testimonial", "customer story", "case study"])
+    if has_share:
+        checks.append("✅ Share / Recommendation signals found - 74% remember via friend")
+    else:
+        score -= 10
+        checks.append("⚠️ NO Share / Testimonial - 74% remember via recommendation - ADD Testimonials + Share buttons")
+    # 51% - AI recommendation - already covered by agent checks, but add explicit
+    has_ai_ready = "FAQPage" in html or "faq" in low
+    if has_ai_ready:
+        checks.append("✅ AI-ready (FAQ) - 51% trust AI recommendation")
+    else:
+        score -= 10
+        checks.append("❌ Not AI-ready - 51% trust AI recs - ADD FAQ Schema so Muse + Minis can recommend you")
+    verdict = "HIGH TRUST - People will remember + come back" if score >= 85 else "MEDIUM TRUST - Will rank but not convert" if score >= 65 else "LOW TRUST - 98% will leave and forget"
+    return {"trust_score": max(0, score), "trust_checks": checks, "trust_verdict": verdict}
+
 def check_agent_readiness(html, url):
     score = 0
     checks = []
@@ -94,9 +130,7 @@ def check_agent_readiness(html, url):
     verdict = "AGENT READY - Muse + Minis can recommend you" if score >= 80 else "NEEDS WORK - Agents will skip you" if score >= 50 else "INVISIBLE TO AGENTS - Fix now"
     return {"agent_score": score, "agent_checks": checks, "agent_verdict": verdict}
 
-# FIXED: Classifies 404 = REAL broken, 403/500 external = WARNING bot-blocked, not broken
 def is_bot_blocked(link, code):
-    # eBay, gov, Amazon, etc block bots - not real broken links
     blocked_domains = ["ebay.com", "amazon.com", "walmart.com", "alaska.gov", "commerce.alaska.gov", "facebook.com", "instagram.com"]
     if any(d in link for d in blocked_domains) and code in (403, 500, 503):
         return True
@@ -162,15 +196,21 @@ def fetch_page_info(url):
                 if 'href="#"' in a_html or 'href=""' in a_html or "href=" not in a_html:
                     dead_buttons.append({"page_url": url, "element": f"Link Button '{a_text}'", "error": "Dead button - href='#' or missing", "severity": "real"})
         agent = check_agent_readiness(html, url)
+        trust = check_trust_signals(html, url)
+        # Combine: Agent + Trust + Broken = TRUE score
+        # Start from agent score, deduct for trust gaps + broken + dead
+        true_page_score = agent["agent_score"]
+        # Trust penalty: if trust < 100, deduct difference scaled
+        trust_penalty = (100 - trust["trust_score"]) // 2  # e.g. trust 70 = -15
+        true_page_score = max(0, true_page_score - trust_penalty)
         if broken > 0:
-            agent["agent_score"] = max(0, agent["agent_score"] - (broken * 10))
+            true_page_score = max(0, true_page_score - (broken * 10))
         if dead_buttons:
-            agent["agent_score"] = max(0, agent["agent_score"] - (len(dead_buttons) * 15))
-        if broken > 0 or dead_buttons:
-            agent["agent_verdict"] = "NEEDS FIX - Real broken links / dead buttons found"
-        return {"page_title": title.group(1).strip() if title else "", "meta_ok": "Yes" if meta else "No", "title_ok": "Yes" if title and len(title.group(1).strip())>10 else "No", "h1_count": len(h1s), "url": url, "images_total": len(imgs), "images_no_alt": imgs_no_alt, "images_no_alt_list": imgs_no_alt_list, "links_checked": checked, "broken_links": broken, "broken_links_list": broken_list, "warnings_list": warnings_list, "dead_buttons": dead_buttons, "html_len": len(html), "agent_score": agent["agent_score"], "agent_verdict": agent["agent_verdict"], "agent_checks": agent["agent_checks"]}
+            true_page_score = max(0, true_page_score - (len(dead_buttons) * 15))
+        combined_verdict = "AGENT READY + HIGH TRUST" if true_page_score >= 80 and trust["trust_score"] >= 85 else "NEEDS FIX - Will rank but 98% won't convert" if true_page_score >= 50 else "INVISIBLE + LOW TRUST - Fix now"
+        return {"page_title": title.group(1).strip() if title else "", "meta_ok": "Yes" if meta else "No", "title_ok": "Yes" if title and len(title.group(1).strip())>10 else "No", "h1_count": len(h1s), "url": url, "images_total": len(imgs), "images_no_alt": imgs_no_alt, "images_no_alt_list": imgs_no_alt_list, "links_checked": checked, "broken_links": broken, "broken_links_list": broken_list, "warnings_list": warnings_list, "dead_buttons": dead_buttons, "html_len": len(html), "agent_score": agent["agent_score"], "agent_verdict": agent["agent_verdict"], "agent_checks": agent["agent_checks"], "trust_score": trust["trust_score"], "trust_verdict": trust["trust_verdict"], "trust_checks": trust["trust_checks"], "true_page_score": true_page_score, "combined_verdict": combined_verdict}
     except Exception as e:
-        return {"page_title": "", "meta_ok": "No", "title_ok": "No", "h1_count": 0, "url": url, "images_total": 0, "images_no_alt": 0, "images_no_alt_list": [], "links_checked": 0, "broken_links": 0, "broken_links_list": [], "warnings_list": [], "dead_buttons": [], "agent_score": 0, "agent_verdict": "Could not fetch", "agent_checks": [], "error": str(e)}
+        return {"page_title": "", "meta_ok": "No", "title_ok": "No", "h1_count": 0, "url": url, "images_total": 0, "images_no_alt": 0, "images_no_alt_list": [], "links_checked": 0, "broken_links": 0, "broken_links_list": [], "warnings_list": [], "dead_buttons": [], "agent_score": 0, "agent_verdict": "Could not fetch", "agent_checks": [], "trust_score": 0, "trust_verdict": "Could not fetch", "trust_checks": [], "true_page_score": 0, "combined_verdict": "Could not fetch", "error": str(e)}
 
 def crawl_site(start_url, max_pages=8):
     if not start_url.startswith("http"): start_url = "https://" + start_url
@@ -183,7 +223,6 @@ def crawl_site(start_url, max_pages=8):
     while to_check and len(seen_pages) < max_pages:
         u = to_check.pop(0)
         if u in seen_pages: continue
-        # FIX: Skip feed / api / sitemap - not real pages
         if "/feed/" in u or "/wp-json/" in u or "sitemap.xml" in u or u.endswith(".xml"):
             continue
         seen_pages.add(u)
@@ -205,19 +244,11 @@ def crawl_site(start_url, max_pages=8):
                     if l not in seen_pages and l not in to_check: to_check.append(l)
         except: pass
     avg_score = sum(p.get("agent_score",0) for p in pages)//len(pages) if pages else 0
-    # TRUE score = homepage score minus REAL errors only (404 + dead buttons), warnings don't count
+    avg_trust = sum(p.get("trust_score",0) for p in pages)//len(pages) if pages else 0
+    true_score = min([p.get("true_page_score", 100) for p in pages]) if pages else 0
     real_broken = len([e for e in all_errors if e.get("severity") == "real" and "404" in str(e.get("error",""))])
     real_dead = len([e for e in all_errors if "Dead button" in str(e.get("error",""))])
-    true_score = max(0, pages[0].get("agent_score", 100) if pages else 0)
-    # Re-calculate true score from base: start from 100, deduct only real issues
-    base_score = 100
-    # Use first page agent checks as base, but override with crawl totals
-    if pages:
-        base_score = pages[0].get("agent_score", 100)
-        # Add back any deductions that were warnings-only already handled - simpler: recompute
-        # We already deducted in fetch, so true_score = min page score in crawl
-        true_score = min([p.get("agent_score", 100) for p in pages]) if pages else 0
-    return {"pages_checked": len(pages), "pages": pages, "all_errors": all_errors, "all_warnings": all_warnings, "avg_score": avg_score, "true_score": true_score, "real_broken_404": real_broken, "real_dead_buttons": real_dead}
+    return {"pages_checked": len(pages), "pages": pages, "all_errors": all_errors, "all_warnings": all_warnings, "avg_score": avg_score, "avg_trust": avg_trust, "true_score": true_score, "real_broken_404": real_broken, "real_dead_buttons": real_dead}
 
 STYLE = """
 <style>
@@ -242,12 +273,12 @@ textarea { width:100%; height:140px; padding:12px; border-radius:10px; border:1p
 
 DASH = """
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">""" + STYLE + """</head><body>
-<div class="header"><h1>🌐 Poplul AI Dashboard</h1><p>SEO Intelligence Suite • Human + Agent Optimization 🤖🧠</p><span style="background:#dcfce7;color:#166534;padding:6px 14px;border-radius:20px">● LIVE</span></div>
+<div class="header"><h1>🌐 Poplul AI Dashboard</h1><p>SEO Intelligence Suite • Human + Agent + Trust 🤖🧠❤️</p><span style="background:#dcfce7;color:#166534;padding:6px 14px;border-radius:20px">● LIVE</span></div>
 <div class="grid">
 <div class="card" style="border:2px solid #2563eb"><h3>🔍 ML1 Keyword Finder</h3><p>Type a topic → Get 10 easy-to-rank keywords</p><form action="/ml1" method="POST"><input name="topic" placeholder="e.g. dog groomer" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px" required><button type="submit" style="background:#2563eb">Find Keywords →</button></form><a href="/ml1">Open Full ML1 →</a></div>
 <div class="card"><h3>✍️ ML2 Title Generator</h3><p>Coming Soon</p></div>
 <div class="card"><h3>📅 ML3 Content Planner</h3><p>Coming Soon</p></div>
-<div class="card" style="border:2px solid #7c3aed"><h3>✅ ML4 SEO Checker - AUTO + AGENT</h3><p>Paste URL → Real Check + Agent Score (Muse + Minis)</p><form action="/ml4" method="POST"><input name="url" placeholder="https://example.com/page" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px" required><input name="bounce_rate" type="hidden" value="70"><input name="page_speed_sec" type="hidden" value="3.0"><button type="submit" style="background:#7c3aed">Check SEO + Agent Score →</button></form><a href="/ml4">Open Full ML4 Page →</a></div>
+<div class="card" style="border:2px solid #7c3aed"><h3>✅ ML4 SEO Checker - AUTO + AGENT + TRUST</h3><p>Paste URL → Real Check + Agent Score (Muse + Minis) + Trust Score</p><form action="/ml4" method="POST"><input name="url" placeholder="https://example.com/page" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px" required><input name="bounce_rate" type="hidden" value="70"><input name="page_speed_sec" type="hidden" value="3.0"><button type="submit" style="background:#7c3aed">Check SEO + Agent + Trust →</button></form><a href="/ml4">Open Full ML4 Page →</a></div>
 <div class="card"><h3>🕵️ ML5 Competitor Spy</h3><p>Coming Soon</p></div>
 <div class="card dark"><h3>🩺 ML6 Console Doctor</h3><p>Paste Search Console data. I remember EVERY check.</p>
 <textarea id="data">Query, Impressions, Clicks, Position
@@ -489,40 +520,41 @@ def ml4():
                 for w in crawl["all_warnings"] if crawl else []:
                     warn_html += f"<br>⚠️ PAGE: {w.get('page_url')}<br>WARNING: {w.get('broken_link')} - {w.get('error')}<br>"
                 if not err_html: err_html = "<br>✅ No REAL page-level errors found"
-                true_score = crawl["true_score"] if crawl else info.get("agent_score", 0)
-                true_verdict = "AGENT READY" if true_score >= 80 else "NEEDS FIX - Real broken links / dead buttons found"
-                real_diag = f"TRUE SCORE (Crawl): {true_score}/100 - {true_verdict} | Pages Checked: {crawl['pages_checked'] if crawl else 1} | REAL 404s: {crawl['real_broken_404'] if crawl else 0} | Dead Buttons: {crawl['real_dead_buttons'] if crawl else 0} | Homepage: Title OK={info['title_ok']} | Meta OK={info['meta_ok']} | H1={info['h1_count']}"
-                real_pres = f"Fix {crawl['real_broken_404'] if crawl else 0} REAL 404s + {crawl['real_dead_buttons'] if crawl else 0} dead buttons + {info.get('images_no_alt',0)} missing alt. Warnings (eBay/gov 403/500) ignored - not real broken."
-                result = {"diagnosis": real_diag, "prescription": real_pres, "matched_keyword": match.get("keyword"), "errors_html": err_html + warn_html, "true_score": true_score, "true_verdict": true_verdict}
+                true_score = crawl["true_score"] if crawl else info.get("true_page_score", 0)
+                avg_trust = crawl["avg_trust"] if crawl else info.get("trust_score", 0)
+                true_verdict = "AGENT READY + HIGH TRUST" if true_score >= 80 and avg_trust >= 85 else "NEEDS FIX - Will rank but 98% won't convert - Add Trust" if true_score >= 50 else "INVISIBLE + LOW TRUST - Fix now"
+                real_diag = f"TRUE SCORE (Crawl): {true_score}/100 - {true_verdict} | Pages: {crawl['pages_checked'] if crawl else 1} | Agent: {info.get('agent_score',0)}/100 | Trust: {avg_trust}/100 - {info.get('trust_verdict','')} | REAL 404s: {crawl['real_broken_404'] if crawl else 0} | Dead Buttons: {crawl['real_dead_buttons'] if crawl else 0}"
+                real_pres = f"Fix {crawl['real_broken_404'] if crawl else 0} REAL 404s + {crawl['real_dead_buttons'] if crawl else 0} dead buttons + {info.get('images_no_alt',0)} missing alt. TRUST: {'; '.join(info.get('trust_checks',[]))}"
+                result = {"diagnosis": real_diag, "prescription": real_pres, "matched_keyword": match.get("keyword"), "errors_html": err_html + warn_html, "true_score": true_score, "true_verdict": true_verdict, "avg_trust": avg_trust}
             else:
-                result = {"diagnosis": match.get("diagnosis"), "prescription": match.get("prescription"), "matched_keyword": match.get("keyword"), "errors_html": "", "true_score": 0}
+                result = {"diagnosis": match.get("diagnosis"), "prescription": match.get("prescription"), "matched_keyword": match.get("keyword"), "errors_html": "", "true_score": 0, "avg_trust": 0}
     auto_results = []
     if request.method == "GET" and saved:
         for s in saved[:5]:
             inf = fetch_page_info(s)
             m = find_similar_case({"title_ok": inf["title_ok"], "meta_description_ok": inf["meta_ok"], "h1_count": inf["h1_count"], "mobile_ok": "Yes", "bounce_rate": 70, "page_speed_sec": 3.0})
-            if m: auto_results.append({"url": s, "title": inf["page_title"][:60], "diagnosis": f"REAL: {inf.get('images_no_alt',0)} imgs missing alt, {inf.get('broken_links',0)} real broken, {len(inf.get('dead_buttons',[]))} dead, Agent {inf.get('agent_score',0)}/100"})
+            if m: auto_results.append({"url": s, "title": inf["page_title"][:60], "diagnosis": f"Trust {inf.get('trust_score',0)}/100 | Agent {inf.get('agent_score',0)}/100 | {inf.get('broken_links',0)} real broken"})
     saved_html = "".join([f"<li>{s}</li>" for s in saved])
     auto_html = "".join([f"<div style='background:#fff7ed;padding:10px;border-radius:8px;margin:8px 0'><b>{a['url']}</b><br>{a['title']}<br>Diagnosis: {a['diagnosis']}</div>" for a in auto_results])
-    agent_html = f"<br><b>🤖 TRUE AGENT SCORE (Crawl): {result['true_score']}/100 - {result['true_verdict']}</b><br>{'<br>'.join(info.get('agent_checks',[]))}" if info and result else ""
+    agent_html = f"<br><b>🤖 AGENT: {info.get('agent_score',0)}/100 - {info.get('agent_verdict','')}</b><br>{'<br>'.join(info.get('agent_checks',[]))}<br><br><b>❤️ TRUST: {info.get('trust_score',0)}/100 - {info.get('trust_verdict','')}</b><br>{'<br>'.join(info.get('trust_checks',[]))}<br><br><b>⭐ TRUE SCORE: {result['true_score']}/100 - {result['true_verdict']}</b>" if info and result else ""
     errors_block = f"<br><br><b>📍 PAGE-LEVEL ERRORS - WHERE TO FIX:</b>{result['errors_html']}" if result and result.get("errors_html") else ""
     return f"""
     <html><head><meta name="viewport" content="width=device-width, initial-scale=1">
     <style>body{{font-family:Arial;padding:20px;max-width:600px;margin:auto}}input,select{{width:100%;padding:10px;margin:8px 0}}button{{background:#7c3aed;color:white;padding:12px;width:100%;border:none;border-radius:8px;font-size:16px}}.box{{background:#f3f0ff;padding:15px;border-radius:10px;margin-top:15px}}</style></head>
-    <body><h2>ML4 - SEO Checker (Auto + Real + Agent)</h2><p>Trained on {len(TRAINING_DATA)} scenarios • Optimizes for Humans + Muse + Minis • Now shows TRUE score from crawl, ignores bot-blocks</p>
+    <body><h2>ML4 - SEO Checker (Auto + Real + Agent + Trust)</h2><p>Trained on {len(TRAINING_DATA)} scenarios • Optimizes for Humans + Muse + Minis + Trust • 98% don't convert without trust</p>
     <form method="POST">
     <b>LEVEL 2 - Paste URL for instant answer:</b>
     <input name="url" placeholder="https://example.com/page">
     <label><input type="checkbox" name="save_site" style="width:auto"> Save this site for auto-check (Level 3)</label>
     Bounce Rate % <input name="bounce_rate" type="number" value="70">
     Page Speed (sec) <input name="page_speed_sec" type="number" step="0.1" value="3.0">
-    <button type="submit">Check SEO</button></form>
+    <button type="submit">Check SEO + Trust</button></form>
     <hr><b>OR Manual (no URL):</b>
     <form method="POST">Title OK? <select name="title_ok"><option>Yes</option><option>No</option></select>
     Meta OK? <select name="meta_description_ok"><option>Yes</option><option>No</option></select>
     H1 Count <input name="h1_count" type="number" value="1">
     <button type="submit">Check SEO (Manual)</button></form>
-    {f'<div class="box"><b>Found Title:</b> {info.get("page_title")}<br><b>TRUE:</b> Pages Checked: {crawl["pages_checked"] if crawl else 1} | REAL 404s: {crawl["real_broken_404"] if crawl else 0} | Dead Buttons: {crawl["real_dead_buttons"] if crawl else 0} | {info.get("images_total",0)} images, {info.get("images_no_alt",0)} missing alt<br><b>Title OK:</b> {info.get("title_ok")} | <b>Meta OK:</b> {info.get("meta_ok")} | <b>H1 Count:</b> {info.get("h1_count")}{agent_html}<br><br><b>Matched:</b> {result["matched_keyword"]}<br><br><b>Diagnosis:</b><br>{result["diagnosis"]}<br><br><b>Prescription:</b><br>{result["prescription"]}{errors_block}</div>' if result else ''}
+    {f'<div class="box"><b>Found Title:</b> {info.get("page_title")}<br><b>TRUE:</b> Pages: {crawl["pages_checked"] if crawl else 1} | REAL 404s: {crawl["real_broken_404"] if crawl else 0} | Dead: {crawl["real_dead_buttons"] if crawl else 0} | {info.get("images_total",0)} images, {info.get("images_no_alt",0)} missing alt<br><b>Title OK:</b> {info.get("title_ok")} | <b>Meta OK:</b> {info.get("meta_ok")} | <b>H1:</b> {info.get("h1_count")}{agent_html}<br><br><b>Matched:</b> {result["matched_keyword"]}<br><br><b>Diagnosis:</b><br>{result["diagnosis"]}<br><br><b>Prescription:</b><br>{result["prescription"]}{errors_block}</div>' if result else ''}
     <h3>LEVEL 3 - Saved Sites (Auto-checked on load)</h3>{auto_html if auto_html else '<p>No saved sites yet. Tick Save box above.</p>'}
     <ul>{saved_html}</ul>
     <br><a href="/">Back to Home Dashboard</a></body></html>
