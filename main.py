@@ -245,7 +245,8 @@ def crawl_site(start_url, max_pages=8):
         except: pass
     avg_score = sum(p.get("agent_score",0) for p in pages)//len(pages) if pages else 0
     avg_trust = sum(p.get("trust_score",0) for p in pages)//len(pages) if pages else 0
-    true_score = min([p.get("true_page_score", 100) for p in pages]) if pages else 0
+    valid_scores = [p.get("true_page_score", 0) for p in pages if p.get("true_page_score", 0) > 0]
+    true_score = sum(valid_scores)//len(valid_scores) if valid_scores else 0
     real_broken = len([e for e in all_errors if e.get("severity") == "real" and "404" in str(e.get("error",""))])
     real_dead = len([e for e in all_errors if "Dead button" in str(e.get("error",""))])
     return {"pages_checked": len(pages), "pages": pages, "all_errors": all_errors, "all_warnings": all_warnings, "avg_score": avg_score, "avg_trust": avg_trust, "true_score": true_score, "real_broken_404": real_broken, "real_dead_buttons": real_dead}
