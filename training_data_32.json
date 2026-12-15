@@ -1,0 +1,12 @@
+{
+  "id": "training_data_32",
+  "topic": "Visual Check - Human vs Agent",
+  "rule": "A site can be 100/100 for agents but still be BROKEN for humans. Always check BOTH.",
+  "visual_checks": [
+    "Is H1 fully visible, not cut off?",
+    "Is text overlapping or truncated?",
+    "Does hero section render correctly on desktop AND mobile?",
+    "Are buttons clickable and not cut off?"
+  ],
+  "prescription_rule": "If visual is broken, score can NEVER be 100/100. Max score is 70/100 until visual is fixed. Human experience overrides agent score."
+}
