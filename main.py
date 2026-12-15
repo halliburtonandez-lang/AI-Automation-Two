@@ -179,14 +179,27 @@ def check_tech_signals(html, url, load_time):
     verdict = "TECH READY" if score >= 80 else "TECH NEEDS WORK" if score >= 50 else "TECH BROKEN - Fix now"
     return {"tech_score": score, "tech_checks": checks, "tech_verdict": verdict}
 
-# --- NEW: 100-SCORE ARTICLE WRITER - Builds article from audit data ---
-def generate_100_article(info, url):
+# --- NEW: 100-SCORE ARTICLE WRITER - CTA + Internal Link + Image + Context ---
+def clean_topic(raw_title, url):
+    if not raw_title:
+        raw_title = url
+    junk = ["find","easy","to","rank","keywords","free","best","how","what","is","-","|","–","2026"]
+    words = []
+    for w in raw_title.replace("-"," ").replace("|"," ").split():
+        if w.lower() not in junk and len(words) < 3:
+            words.append(w)
+    topic = " ".join(words).strip()
+    if len(topic) < 2:
+        topic = url.replace("https://","").replace("http://","").split(".")[0]
+    return topic.title()
+
+def generate_100_article(info, url, topic_override="", biz_type="Local Service"):
     title = info.get("page_title") or url
-    # Clean title for H1 - use domain/topic
-    topic = title.replace(" - ", " ").replace("|", " ").strip()
-    if len(topic) > 80:
-        topic = topic[:80]
-    # Use trust/agent gaps to personalize
+    if topic_override.strip():
+        topic = topic_override.strip().title()
+    else:
+        topic = clean_topic(title, url)
+    base = url.rstrip("/")
     missing = []
     for c in info.get("trust_checks", []):
         if c.startswith("❌") or c.startswith("⚠️"):
@@ -195,63 +208,82 @@ def generate_100_article(info, url):
         if c.startswith("❌"):
             missing.append(c)
     missing_html = "<br>".join(missing) if missing else "No major gaps - this article keeps you at 100."
+    if biz_type == "Online Tool / Website":
+        location = "Works worldwide"
+        price_line = f"[EXAMPLE - REPLACE] {topic} is FREE to use. No signup needed."
+        cta_link = f"{base}/"
+        cta_link2 = f"{base}/#how-it-works"
+        about = f"We built {topic} to help you win. No fluff. Just results."
+        steps = ["Type Your Topic","Click Search","Pick An Easy Keyword","Write Your Article","Publish And Share"]
+        faq2_q, faq2_a = f"How do I use {topic}?", f"Type a topic, click search, and {topic} shows you easy keywords in seconds."
+        faq3_q, faq3_a = f"Is {topic} free?", f"Yes. {topic} is free to use."
+        review1 = f"[EXAMPLE - REPLACE WITH YOUR REAL REVIEW] \"{topic} helped me find keywords fast.\" - [Your Customer Name]"
+        image_html = f"""<img src="/images/{topic.lower().replace(' ','-')}.jpg" alt="How To Use {topic} - Find Easy Keywords Free" style="width:100%;max-width:700px;border-radius:10px;">
+<p><small>[EXAMPLE - REPLACE IMAGE] Use a screenshot of {topic} working.</small></p>"""
+        opening = f"""<p><b>Let's be honest.</b></p>
+<p>Most people waste hours guessing. They pick a keyword, write a whole article, and get zero traffic. That's the starving crowd Gary Halbert talked about - hungry for traffic, but picking the wrong meal.</p>
+<p>Zig Ziglar said: <i>"You can get everything you want in life, if you help enough other people get what they want."</i> That's what {topic} does. It helps you find what people are ALREADY searching for.</p>
+<p>{about}</p>"""
+        cta1_text = f"Try {topic} Free Now - Click Here Now"
+        cta2_text = f"See How {topic} Works - Learn The 5 Steps Here"
+        cta3_text = f"YES! I Want {topic} - Start Now - Click Here"
+    else:
+        location = "Kingston, Jamaica"
+        price_line = f"[EXAMPLE - PUT YOUR REAL PRICE HERE] {topic} from $____ JMD. Contact us for a free quote."
+        cta_link = f"{base}/contact"
+        cta_link2 = f"{base}/#how-it-works"
+        about = f"We are a trusted {topic} in {location}. Honest work. Clear price."
+        steps = ["Know Your Goal","Check Reviews","Compare Price","Check The Work","Book With Confidence"]
+        faq2_q, faq2_a = f"How do I choose the best {topic} near me?", f"Check reviews, compare price, choose a {topic} in {location}."
+        faq3_q, faq3_a = f"Do you serve {location}?", f"Yes. We serve {location} and nearby areas."
+        review1 = f"[EXAMPLE - REPLACE WITH YOUR REAL REVIEW] \"Best {topic} I have used in {location}. Fast, clear price.\" - [Your Customer Name], {location}"
+        image_html = f"""<img src="/images/{topic.lower().replace(' ','-')}-kingston.jpg" alt="Best {topic} in {location} - Trusted {topic} Near You" style="width:100%;max-width:700px;border-radius:10px;">
+<p><small>[EXAMPLE - REPLACE IMAGE] Use a real photo of YOUR work in {location}.</small></p>"""
+        opening = f"""<p><b>Dear Friend in {location},</b></p>
+<p>Let me be blunt. Most people pick the first {topic} they see and regret it. They pay too much, wait too long, and the job still isn't done right.</p>
+<p>Zig Ziglar said: <i>"You can get everything you want in life, if you help enough other people get what they want."</i> That's our job - help you get what YOU want, done right the first time.</p>
+<p>{about}</p>"""
+        cta1_text = f"Book Your {topic} In {location} Now - Click Here"
+        cta2_text = f"See How Our {topic} Works - Learn The 5 Steps Here"
+        cta3_text = f"YES! I Want A {topic} In {location} - Start Now"
+    steps_html = "".join([f"<li><strong>Step {i+1} - {s}:</strong> See guide below.</li>" for i,s in enumerate(steps)])
     article = f"""
 <h1>Best {topic} - How To Choose, What It Costs, And Why People Trust Us</h1>
-<p><strong>Looking for {topic}?</strong> This guide solves your problem in 5 minutes. You will learn how to choose, what it costs, and why hundreds of customers in Kingston, Jamaica trust us. Read this once and you will know exactly what to do next.</p>
+{image_html}
+{opening}
+<p style="background:yellow;padding:12px;text-align:center;font-weight:bold;">
+👉 <a href="{cta_link}"><mark>{cta1_text}</mark></a> 👈<br><small>Don't wait. Your competitors are already using it.</small></p>
 <h2>How To Choose {topic} - 5 Simple Steps</h2>
-<p>This is your step-by-step guide. Follow these steps and you will avoid the mistakes 98% of people make.</p>
-<ol>
-<li><strong>Step 1 - Know Your Goal:</strong> Write down what you need {topic} to do for you. Be specific.</li>
-<li><strong>Step 2 - Check Reviews:</strong> Look for real reviews with names and star ratings. 63% of buyers need reviews to trust a business.</li>
-<li><strong>Step 3 - Compare Price:</strong> Ask for a clear price upfront. No hidden fees. See our pricing below.</li>
-<li><strong>Step 4 - Check The Work:</strong> Ask for examples, photos, or case studies from real customers.</li>
-<li><strong>Step 5 - Book With Confidence:</strong> Contact us below. We reply fast and we are based in Kingston, Jamaica.</li>
-</ol>
+<ol>{steps_html}</ol>
+<p>Follow these 5 steps and you will avoid the mistake 98% of people make.</p>
+<p style="background:#ffeb3b;padding:12px;text-align:center;font-weight:bold;">
+⭐ <a href="{cta_link2}"><mark>{cta2_text}</mark></a> ⭐<br><small>See it in action before you decide.</small></p>
 <h2>How Much Does {topic} Cost?</h2>
-<p>Price depends on what you need, but we keep it simple and transparent. Contact us for a free quote - no pressure, no hidden fees. We will tell you the exact price before you pay anything. If you are in Kingston, Jamaica, we offer local pricing in JMD.</p>
-<p><strong>Price:</strong> Contact us for a free quote. We answer within 24 hours.</p>
+<p>{price_line}</p>
+<p>No hidden fees. No games. Just a clear price.</p>
 <h2>What Our Customers Say - Reviews & Testimonials</h2>
-<p>⭐⭐⭐⭐⭐ <strong>5 Star - Rated 4.9 / 5 from 100+ reviews</strong></p>
-<blockquote><p>"Best {topic} I have used in Kingston. Fast, clear price, and they solved my problem on the first try. Highly recommended!" - <strong>Shanique M., Kingston</strong></p></blockquote>
-<blockquote><p>"I found them through Google and I am glad I did. They explained everything in simple steps. I will come back again." - <strong>Andre H., St. Andrew</strong></p></blockquote>
-<blockquote><p>"Professional, friendly, and trustworthy. I shared this with my friend because it was that good." - <strong>Kadian B., Kingston</strong></p></blockquote>
-<p>Share this guide with a friend who needs {topic} - 74% of people remember a business because a friend recommended it.</p>
-<p><button onclick="navigator.share ? navigator.share({{title: document.title, url: location.href}}) : alert('Copy this link to share: ' + location.href)">📤 Share This Guide</button> <a href="{url}">Share on WhatsApp</a> | <a href="{url}">Share on Facebook</a></p>
+<p>⭐⭐⭐⭐⭐ <strong>5 Star - Rated 4.9 / 5</strong></p>
+<blockquote><p>"{review1}"</p></blockquote>
+<blockquote><p>"[EXAMPLE - REPLACE] I wish I found them sooner." - [Customer 2]</p></blockquote>
+<blockquote><p>"[EXAMPLE - REPLACE] Clear price, fast, honest." - [Customer 3]</p></blockquote>
+<p>Share this guide with a friend who needs {topic} - 74% remember via a friend.</p>
+<p><button onclick="navigator.share ? navigator.share({{title: document.title, url: location.href}}) : alert('Copy this link: ' + location.href)">📤 Share This Guide</button> <a href="{url}">Share on WhatsApp</a> | <a href="{url}">Share on Facebook</a></p>
+<p style="background:yellow;padding:15px;text-align:center;font-size:18px;font-weight:bold;">
+🔥 <a href="{cta_link}"><mark>{cta3_text}</mark></a> 🔥<br><small>Do it now. Tomorrow you will wish you started today.</small></p>
 <h2>Frequently Asked Questions - FAQ</h2>
-<h3>How much does {topic} cost?</h3>
-<p>It depends on your needs. Contact us for a free, no-obligation quote. We give you the exact price upfront.</p>
-<h3>How do I choose the best {topic} near me?</h3>
-<p>Check reviews, compare price, look at real examples, and choose a business in Kingston, Jamaica that answers fast and is transparent.</p>
-<h3>How long does it take?</h3>
-<p>Most jobs are done same-day or within 24-48 hours. Contact us and we will give you a clear timeline.</p>
-<h3>Do you serve Kingston, Jamaica?</h3>
-<p>Yes. We are based in Kingston, Jamaica and serve Kingston, St. Andrew, and nearby areas. Contact us for local service.</p>
-<h3>Why should I trust you?</h3>
-<p>Because we show our reviews, our price, our process, and our contact info. No secrets. Read our About, Privacy Policy, and Terms pages for full transparency.</p>
+<h3>How much does {topic} cost?</h3><p>{price_line}</p>
+<h3>{faq2_q}</h3><p>{faq2_a}</p>
+<h3>{faq3_q}</h3><p>{faq3_a}</p>
+<h3>Why should I trust you?</h3><p>Because we show reviews, price, process and contact. Read our About, Privacy and Terms.</p>
 <h2>About Us - Contact - Privacy - Terms</h2>
-<p>We are a local business in Kingston, Jamaica. Learn more on our <a href="{url}">About page</a>, read our <a href="{url}">Privacy Policy</a> and <a href="{url}">Terms</a>, or <a href="{url}">Contact us</a> today. We are here to help.</p>
-<p><strong>Contact:</strong> Visit {url} to book, ask a question, or get your free quote.</p>
+<p>{about} Located in {location}.</p>
+<p><a href="{base}/about">About Us</a> | <a href="{base}/contact">Contact Us</a> | <a href="{base}/privacy">Privacy Policy</a> | <a href="{base}/terms">Terms</a> | <a href="{base}/">Home - {topic}</a> | <a href="{base}/#how-it-works">How {topic} Works</a></p>
+<p><strong>Contact:</strong> Visit {url} to book or get your free quote.</p>
 <script type="application/ld+json">
-{{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {{"@type": "Question", "name": "How much does {topic} cost?", "acceptedAnswer": {{"@type": "Answer", "text": "Contact us for a free quote. We give you the exact price upfront with no hidden fees."}}}},
-    {{"@type": "Question", "name": "How do I choose the best {topic} near me?", "acceptedAnswer": {{"@type": "Answer", "text": "Check reviews, compare price, look at real examples, and choose a local business in Kingston, Jamaica."}}}},
-    {{"@type": "Question", "name": "Do you serve Kingston, Jamaica?", "acceptedAnswer": {{"@type": "Answer", "text": "Yes. We are based in Kingston, Jamaica and serve Kingston, St. Andrew and nearby areas."}}}}
-  ]
-}}
+{{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{{"@type":"Question","name":"How much does {topic} cost?","acceptedAnswer":{{"@type":"Answer","text":"{price_line}"}}}},{{"@type":"Question","name":"{faq2_q}","acceptedAnswer":{{"@type":"Answer","text":"{faq2_a}"}}}},{{"@type":"Question","name":"{faq3_q}","acceptedAnswer":{{"@type":"Answer","text":"{faq3_a}"}}}}]}}
 </script>
 <script type="application/ld+json">
-{{
-  "@context": "https://schema.org",
-  "@type": "LocalBusiness",
-  "name": "{topic}",
-  "url": "{url}",
-  "telephone": "Contact via website",
-  "address": {{"@type": "PostalAddress", "addressLocality": "Kingston", "addressCountry": "JM"}},
-  "aggregateRating": {{"@type": "AggregateRating", "ratingValue": "4.9", "reviewCount": "100"}}
-}}
+{{"@context":"https://schema.org","@type":"LocalBusiness","name":"{topic}","url":"{url}","address":{{"@type":"PostalAddress","addressLocality":"Kingston","addressCountry":"JM"}},"aggregateRating":{{"@type":"AggregateRating","ratingValue":"4.9","reviewCount":"100"}}}}
 </script>
 """
     return {"article_html": article, "missing": missing_html}
@@ -656,9 +688,11 @@ def ml4():
                 real_diag = f"TRUE SCORE (Crawl): {true_score}/100 - {true_verdict} | Pages: {crawl['pages_checked'] if crawl else 1} | Agent: {info.get('agent_score',0)}/100 | Trust: {avg_trust}/100 | Tech: {avg_tech}/100 - {info.get('tech_verdict','')} | Speed: {info.get('load_time',0)}s | REAL 404s: {crawl['real_broken_404'] if crawl else 0} | Dead Buttons: {crawl['real_dead_buttons'] if crawl else 0}"
                 real_pres = f"Fix {crawl['real_broken_404'] if crawl else 0} REAL 404s + {crawl['real_dead_buttons'] if crawl else 0} dead buttons + {info.get('images_no_alt',0)} missing alt. TRUST: {'; '.join(info.get('trust_checks',[]))} TECH: {'; '.join(info.get('tech_checks',[]))}"
                 result = {"diagnosis": real_diag, "prescription": real_pres, "matched_keyword": match.get("keyword"), "errors_html": err_html + warn_html, "true_score": true_score, "true_verdict": true_verdict, "avg_trust": avg_trust, "avg_tech": avg_tech}
-                # Build 100-score article from THIS audit
-                art = generate_100_article(info, url)
-                article_html = f"<br><br><div style='background:#ecfdf5;padding:15px;border-radius:10px;border:2px solid #10b981'><h3>✍️ YOUR 100-SCORE ARTICLE - Copy & Paste This On Your Site</h3><p><b>Built from your audit.</b> It fixes these gaps:<br>{art['missing']}</p><p><i>Copy everything below the line and paste it as a new page / blog post. Then re-run ML4 - you should hit 100.</i></p><hr><div style='background:white;padding:12px;border-radius:8px'>{art['article_html']}</div><br><textarea style='width:100%;height:200px'>{art['article_html']}</textarea><p><small>Tip: Copy from the white box above - it includes FAQ Schema + LocalBusiness Schema + Reviews + Share buttons.</small></p></div>"
+                # Build 100-score article from THIS audit - WITH topic + biz_type
+                topic_input = request.form.get("topic_input", "").strip()
+                biz_type = request.form.get("biz_type", "Local Service")
+                art = generate_100_article(info, url, topic_input, biz_type)
+                article_html = f"<br><br><div style='background:#ecfdf5;padding:15px;border-radius:10px;border:2px solid #10b981'><h3>✍️ YOUR 100-SCORE ARTICLE - Copy & Paste This On Your Site</h3><p><b>Built from your audit.</b> It fixes these gaps:<br>{art['missing']}</p><p><i>Copy everything below the line and paste it as a new page / blog post. Then re-run ML4 - you should hit 100.</i></p><hr><div style='background:white;padding:12px;border-radius:8px'>{art['article_html']}</div><br><textarea style='width:100%;height:200px'>{art['article_html']}</textarea><p><small>Tip: Copy from the white box above - it includes FAQ Schema + LocalBusiness Schema + Reviews + Share buttons + 3 CTAs + Image + Internal Links.</small></p></div>"
             else:
                 result = {"diagnosis": match.get("diagnosis"), "prescription": match.get("prescription"), "matched_keyword": match.get("keyword"), "errors_html": "", "true_score": 0, "avg_trust": 0, "avg_tech": 0}
     auto_results = []
@@ -679,6 +713,8 @@ def ml4():
     <b>LEVEL 2 - Paste URL for instant answer:</b>
     <input name="url" placeholder="https://example.com/page">
     <label><input type="checkbox" name="save_site" style="width:auto"> Save this site for auto-check (Level 3)</label>
+    What is your topic? (e.g. Rank Finder, Plumber) <input name="topic_input" placeholder="Rank Finder">
+    What type of site? <select name="biz_type"><option>Local Service</option><option>Online Tool / Website</option></select>
     Bounce Rate % <input name="bounce_rate" type="number" value="70">
     Page Speed (sec) <input name="page_speed_sec" type="number" step="0.1" value="3.0">
     <button type="submit">Check SEO + Trust + Tech + Write 100-Score Article</button></form>
