@@ -556,7 +556,20 @@ document.getElementById('undoDoBtn').addEventListener('click', async function(){
 
 @app.route("/")
 def home():
-    return render_template_string(DASH)
+    style = """<style>
+*{box-sizing:border-box;font-family:Inter,system-ui,sans-serif}
+body{margin:0;background:#f6f7fb;color:#111827}
+h1,h2,h3{color:#111827}
+a{color:#4f46e5;font-weight:600}
+input,select{padding:11px 13px;border:1px solid #e5e7eb;border-radius:12px;margin:6px 4px;font-size:15px;background:white}
+button{padding:12px 18px;border:0;border-radius:12px;background:linear-gradient(135deg,#059669,#10b981);color:white;font-weight:700;cursor:pointer;font-size:15px}
+</style>
+<div style="background:linear-gradient(135deg,#4f46e5,#7c3aed 55%,#06b6d4);color:white;padding:32px 20px;text-align:center">
+<h1 style="color:white;margin:0;font-size:32px">✨ AI Automation Dashboard</h1>
+<p style="opacity:.9">Generate titles, content & SEO in seconds.</p>
+</div>
+"""
+    return render_template_string(style + DASH)
 
 @app.route("/analyze", methods=["POST"])
 def analyze():
