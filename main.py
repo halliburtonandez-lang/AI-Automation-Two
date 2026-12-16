@@ -556,7 +556,9 @@ document.getElementById('undoDoBtn').addEventListener('click', async function(){
 
 @app.route("/")
 def home():
-    style = """<style>
+    style = """
+     <meta name="msvalidate.01" content="BFD8A79255A3C87F688A6123E2B44131" />
+  <style> 
 *{box-sizing:border-box;font-family:Inter,system-ui,sans-serif}
 body{margin:0;background:#f6f7fb;color:#111827}
 h1,h2,h3{color:#111827}
