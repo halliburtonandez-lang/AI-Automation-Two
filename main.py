@@ -801,7 +801,7 @@ def ml2_page():
     html = """<h2>ML2 Title Generator</h2>
     <form method="POST"><input name="place" placeholder="Place - e.g. Cohen Drive" required><input name="state" placeholder="State - e.g. Alaska" required><input name="zip" placeholder="Zip - e.g. 99821" required><button>Generate</button></form>"""
     if result:
-        html += "<div class='card'><h3>" + result['title'] + "</h3><p><b>Permalink:</b> " + result['permalink'] + "</p><p><b>Focus Keyword:</b> " + result['keyword'] + "</p><p><b>Meta:</b> " + result['meta'] + "</p></div>"
+        html += "<div class='card'><h3>" + str(result.get('title','')) + "</h3><p><b>Permalink:</b> " + str(result.get('permalink', result.get('slug',''))) + "</p><p><b>Keyword:</b> " + str(result.get('keyword', result.get('focus_keyword',''))) + "</p><p><b>Meta:</b> " + str(result.get('meta', result.get('meta_description',''))) + "</p></div>"
     html += "<br><a href='/'>Back to Dashboard</a>"
     return html
 
