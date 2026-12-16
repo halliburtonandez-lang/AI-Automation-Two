@@ -3,6 +3,7 @@ import json, os, glob, urllib.request, re, time
 from datetime import datetime
 
 app = Flask(__name__)
+from ml2_title_generator import generate_title, ML2_TRAINING_DATA
 HISTORY_FILE = "history.json"
 
 def load_training_data():
@@ -497,7 +498,7 @@ DASH = """
 <div class="header"><h1>🌐 Poplul AI Dashboard</h1><p>SEO Intelligence Suite • Human + Agent + Trust 🤖🧠❤️</p><span style="background:#dcfce7;color:#166534;padding:6px 14px;border-radius:20px">● LIVE</span></div>
 <div class="grid">
 <div class="card" style="border:2px solid #2563eb"><h3>🔍 ML1 Keyword Finder</h3><p>Type a topic → Get 10 easy-to-rank keywords</p><form action="/ml1" method="POST"><input name="topic" placeholder="e.g. dog groomer" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px" required><button type="submit" style="background:#2563eb">Find Keywords →</button></form><a href="/ml1">Open Full ML1 →</a></div>
-<div class="card"><h3>✍️ ML2 Title Generator</h3><p>Coming Soon</p></div>
+<div class="card" style="border:2px solid #16a34a"><h3>✍️ ML2 Title Generator</h3><p>Type a place → Get Title + Permalink + Focus Keyword</p><form action="/ml2" method="POST"><input name="place" placeholder="e.g. Cohen Drive" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px" required><input name="state" placeholder="e.g. Alaska" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px" required><input name="zip" placeholder="e.g. 99821" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px" required><button type="submit" style="background:#16a34a">Generate Title →</button></form><a href="/ml2">Open Full ML2 →</a></div>
 <div class="card"><h3>📅 ML3 Content Planner</h3><p>Coming Soon</p></div>
 <div class="card" style="border:2px solid #7c3aed"><h3>✅ ML4 SEO Checker - AUTO + AGENT + TRUST</h3><p>Paste URL → Real Check + Agent Score (Muse + Minis) + Trust Score</p><form action="/ml4" method="POST"><input name="url" placeholder="https://example.com/page" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px" required><input name="bounce_rate" type="hidden" value="70"><input name="page_speed_sec" type="hidden" value="3.0"><button type="submit" style="background:#7c3aed">Check SEO + Agent + Trust →</button></form><a href="/ml4">Open Full ML4 Page →</a></div>
 <div class="card"><h3>🕵️ ML5 Competitor Spy</h3><p>Coming Soon</p></div>
@@ -788,5 +789,27 @@ def ml4():
     <ul>{saved_html}</ul>
     <br><a href="/">Back to Home Dashboard</a></body></html>
     """
+@app.route("/ml2", methods=["GET","POST"])
+def ml2_page():
+    result = None
+    if request.method=="POST":
+        place=request.form.get("place","").strip()
+        state=request.form.get("state","").strip()
+        zipc=request.form.get("zip","").strip()
+        result=generate_title(place, state, zipc)
+    html = """<h2>ML2 Title Generator</h2>
+    <form method="POST"><input name="place" placeholder="Place - e.g. Cohen Drive" required><input name="state" placeholder="State - e.g. Alaska" required><input name="zip" placeholder="Zip - e.g. 99821" required><button>Generate</button></form>"""
+    if result:
+        html += f"<div class='card'><h3>{result['title']}</h3><p><b>Permalink:</b> {result['permalink']}</p><p><b>Focus Keyword:</b> {result['keyword']}</p><p><b>Meta:</b> {result['meta']}</p><button onclick=\\"navigator.clipboard.writeText('{result['title']}')\\">Copy Title</button></div>"
+    html += "<br><a href='/'>Back to Dashboard</a>"
+    return html
+
+@app.route("/api/ml2")
+def ml2_json():
+    place=request.args.get("place","")
+    state=request.args.get("state","")
+    zipc=request.args.get("zip","")
+    return jsonify(generate_title(place, state, zipc))
+
 if __name__=="__main__":
     app.run(host="0.0.0.0", port=10000)
