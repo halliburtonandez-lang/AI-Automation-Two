@@ -795,9 +795,10 @@ def ml2_page():
     if request.method=="POST":
         place=request.form.get("place","").strip()
         state=request.form.get("state","").strip()
-        zipc=request.form.get("zip","").strip()
-        result=generate_title(place, state, zipc)
-    html = """<h2>ML2 Title Generator</h2>
+        zipc=request.form.get("zip","").strip()       
+        
+        service=request.form.get("service","").strip()
+        result=generate_title(place, service, zipc, state)    html = """<h2>ML2 Title Generator</h2>
     <form method="POST"><input name="place" placeholder="Place - e.g. Cohen Drive" required><input name="state" placeholder="State - e.g. Alaska" required><input name="zip" placeholder="Zip - e.g. 99821" required><button>Generate</button></form>"""
     if result:
                html += f"<div class='card'><h3>{result['title']}</h3><p><b>Permalink:</b> {result['permalink']}</p><p><b>Focus Keyword:</b> {result['keyword']}</p><p><b>Meta:</b> {result['meta']}</p></div>" 
