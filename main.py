@@ -808,8 +808,8 @@ def ml2_page():
 def ml2_json():
     place=request.args.get("place","")
     state=request.args.get("state","")
-    zipc=request.args.get("zip","")
-    return jsonify(generate_title(place, state, zipc))
-
+    zipc=request.args.get("zip","")   
+    service=request.args.get("service","")
+    return jsonify(generate_title(place, service, zipc, state))
 if __name__=="__main__":
     app.run(host="0.0.0.0", port=10000)
