@@ -3,6 +3,9 @@ import json, os, glob, urllib.request, re, time
 from datetime import datetime
 
 app = Flask(__name__)
+@app.route('/BingSiteAuth.xml')
+def bing_auth():
+    return '<?xml version="1.0"?><users><user>BFD8A79255A3C87F688A6123E2B44131</user></users>', 200, {'Content-Type': 'text/xml'}
 from ml2_title_generator import generate_title, ML2_TRAINING_DATA
 HISTORY_FILE = "history.json"
 
