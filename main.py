@@ -3,10 +3,8 @@ import json, os, glob, urllib.request, re, time
 from datetime import datetime
 
 app = Flask(__name__)
-5  app = Flask(__name__)
-6  import gaps
-7  gaps.register_gap_routes(app)
-8  @app.route('/BingSiteAuth.xml')
+import gaps
+gaps.register_gap_routes(app)
 @app.route('/BingSiteAuth.xml')
 def bing_auth():
     return '<?xml version="1.0"?><users><user>BFD8A79255A3C87F688A6123E2B44131</user></users>', 200, {'Content-Type': 'text/xml'}
