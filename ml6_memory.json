@@ -1,0 +1,60 @@
+# ml6_generate_data.py - Run once to create ml6_training_1000.csv
+import csv
+import random
+
+random.seed(42)
+
+keywords = [
+    "emergency plumber kingston",
+    "plumber near me kingston",
+    "plumber kingston jamaica",
+    "24 hour plumber kingston",
+    "emergency electrician kingston",
+    "ac repair kingston",
+    "water tank installation kingston",
+    "septic tank cleaning kingston",
+    "locksmith kingston",
+    "plumber half way tree",
+    "plumber new kingston",
+    "plumber cross roads",
+    "burst pipe repair kingston",
+    "leaking roof repair kingston",
+    "drain cleaning kingston"
+]
+
+with open("ml6_training_1000.csv", "w", newline="") as f:
+    w = csv.writer(f)
+    w.writerow(["query", "impressions", "clicks", "ctr", "position", "title_good", "opportunity", "action", "source"])
+    for i in range(1000):
+        kw = random.choice(keywords)
+        r = random.random()
+        if r < 0.25:
+            pos = round(random.uniform(1, 10), 1)
+        elif r < 0.60:
+            pos = round(random.uniform(11, 20), 1)
+        elif r < 0.85:
+            pos = round(random.uniform(21, 30), 1)
+        else:
+            pos = round(random.uniform(31, 50), 1)
+
+        impressions = int(random.lognormvariate(4.5, 1.0))
+        base_ctr = max(0.01, 0.32 * (2.71828 ** (-0.18 * pos)))
+        title_good = random.choice([0, 1])
+        if title_good == 1:
+            base_ctr *= 1.4
+        clicks = int(impressions * base_ctr)
+        ctr = round(clicks / impressions, 4) if impressions > 0 else 0
+
+        if 11 <= pos <= 20 and impressions > 80:
+            opportunity = "HIGH"
+            action = "Fix Title + H1 - will jump to Top 10"
+        elif pos <= 30:
+            opportunity = "MEDIUM"
+            action = "Add FAQ + Schema"
+        else:
+            opportunity = "LOW"
+            action = "Rewrite Page - too far"
+
+        w.writerow([kw, impressions, clicks, ctr, pos, title_good, opportunity, action, "SYNTHETIC_TRAINING_1000"])
+
+print("Done - Created ml6_training_1000.csv with 1000 rows")
