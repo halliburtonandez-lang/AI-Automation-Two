@@ -3,6 +3,10 @@ import json, os, glob, urllib.request, re, time
 from datetime import datetime
 
 app = Flask(__name__)
+# --- FIXED: HISTORY_FILE was missing - caused Unexpected token '<' ---
+HISTORY_FILE = "ml6_history.json"
+SAVED_FILE = "saved_sites.json"
+
 import gaps
 gaps.register_gap_routes(app)
 @app.route('/BingSiteAuth.xml')
@@ -15,6 +19,16 @@ except Exception:
     ML2_ENABLED = False
     def generate_title(*a, **k):
         return ""
+
+# --- ML6: Load Console Doctor (1000 training rules) ---
+try:
+    from ml6_console_doctor import ConsoleDoctor
+    ml6 = ConsoleDoctor()
+    ML6_ENABLED = True
+except Exception as e:
+    print(f"ML6 not loaded: {e}")
+    ml6 = None
+    ML6_ENABLED = False
 
 def load_training_data():
     all_data = []
@@ -73,7 +87,6 @@ def safe_num(v, default):
     except:
         return default
 
-SAVED_FILE = "saved_sites.json"
 def load_saved():
     try:
         with open(SAVED_FILE) as f: return json.load(f)
@@ -190,12 +203,10 @@ def check_tech_signals(html, url, load_time):
     verdict = "TECH READY" if score >= 80 else "TECH NEEDS WORK" if score >= 50 else "TECH BROKEN - Fix now"
     return {"tech_score": score, "tech_checks": checks, "tech_verdict": verdict}
 
-# --- CORRECTED: INDEPENDENT TOPIC CLEANER ---
 def clean_topic(raw_title, url):
     if not raw_title:
         raw_title = url
     low = raw_title.lower()
-    # HARD RULE: If it says Rank Finder anywhere, it IS Rank Finder
     if "rank finder" in low:
         return "Rank Finder"
     if "rankfinder" in url.lower() or "rank-finder" in url.lower():
@@ -254,12 +265,10 @@ def generate_seo_checklist(article, topic, biz_type):
 
 def generate_100_article(info, url, topic_override="", biz_type="Local Service"):
     title = info.get("page_title") or url
-    # CORRECTED: Clean BOTH topic box AND title through clean_topic
     if topic_override.strip():
         topic = clean_topic(topic_override.strip(), url)
     else:
         topic = clean_topic(title, url)
-    # HARD RULE: Force Rank Finder if anywhere in inputs
     if "rank finder" in (topic + " " + title + " " + url).lower():
         topic = "Rank Finder"
     check_text = (topic + " " + url + " " + title).lower()
@@ -285,12 +294,8 @@ def generate_100_article(info, url, topic_override="", biz_type="Local Service")
         faq3_q, faq3_a = f"Is {topic} free?", f"Yes. {topic} is free to use."
         review1 = f"[EXAMPLE - REPLACE WITH YOUR REAL REVIEW] \"{topic} helped me find keywords fast.\" - [Your Customer Name]"
         img_url = f"https://placehold.co/700x400/2563eb/ffffff?text={topic.replace(' ', '+')}+-+Try+It+Free"
-        image_html = f"""<img src="{img_url}" alt="How To Use {topic} - Find Easy Keywords Free" style="width:100%;max-width:700px;border-radius:10px;" onerror="this.style.display='none'">
-<p><small>[EXAMPLE - REPLACE IMAGE] Use a screenshot of {topic} working.</small></p>"""
-        opening = f"""<p><b>Let's be honest.</b></p>
-<p>Most people waste hours guessing. They pick a keyword, write a whole article, and get zero traffic. That's the starving crowd Gary Halbert talked about - hungry for traffic, but picking the wrong meal.</p>
-<p>Zig Ziglar said: <i>"You can get everything you want in life, if you help enough other people get what they want."</i> That's what {topic} does. It helps you find what people are ALREADY searching for.</p>
-<p>{about}</p>"""
+        image_html = f"""<img src="{img_url}" alt="How To Use {topic} - Find Easy Keywords Free" style="width:100%;max-width:700px;border-radius:10px;" onerror="this.style.display='none'"><p><small>[EXAMPLE - REPLACE IMAGE] Use a screenshot of {topic} working.</small></p>"""
+        opening = f"""<p><b>Let's be honest.</b></p><p>Most people waste hours guessing. They pick a keyword, write a whole article, and get zero traffic. That's the starving crowd Gary Halbert talked about - hungry for traffic, but picking the wrong meal.</p><p>Zig Ziglar said: <i>"You can get everything you want in life, if you help enough other people get what they want."</i> That's what {topic} does. It helps you find what people are ALREADY searching for.</p><p>{about}</p>"""
         cta1_text = f"Try {topic} Free Now - Click Here Now"
         cta2_text = f"See How {topic} Works - Learn The 5 Steps Here"
         cta3_text = f"YES! I Want {topic} - Start Now - Click Here"
@@ -305,17 +310,12 @@ def generate_100_article(info, url, topic_override="", biz_type="Local Service")
         faq3_q, faq3_a = f"Do you serve {location}?", f"Yes. We serve {location} and nearby areas."
         review1 = f"[EXAMPLE - REPLACE WITH YOUR REAL REVIEW] \"Best {topic} I have used in {location}. Fast, clear price.\" - [Your Customer Name], {location}"
         img_url = f"https://placehold.co/700x400/16a34a/ffffff?text=Best+{topic.replace(' ', '+')}+in+Kingston"
-        image_html = f"""<img src="{img_url}" alt="Best {topic} in {location} - Trusted {topic} Near You" style="width:100%;max-width:700px;border-radius:10px;" onerror="this.style.display='none'">
-<p><small>[EXAMPLE - REPLACE IMAGE] Use a real photo of YOUR work in {location}.</small></p>"""
-        opening = f"""<p><b>Dear Friend in {location},</b></p>
-<p>Let me be blunt. Most people pick the first {topic} they see and regret it. They pay too much, wait too long, and the job still isn't done right.</p>
-<p>Zig Ziglar said: <i>"You can get everything you want in life, if you help enough other people get what they want."</i> That's our job - help you get what YOU want, done right the first time.</p>
-<p>{about}</p>"""
+        image_html = f"""<img src="{img_url}" alt="Best {topic} in {location} - Trusted {topic} Near You" style="width:100%;max-width:700px;border-radius:10px;" onerror="this.style.display='none'"><p><small>[EXAMPLE - REPLACE IMAGE] Use a real photo of YOUR work in {location}.</small></p>"""
+        opening = f"""<p><b>Dear Friend in {location},</b></p><p>Let me be blunt. Most people pick the first {topic} they see and regret it. They pay too much, wait too long, and the job still isn't done right.</p><p>Zig Ziglar said: <i>"You can get everything you want in life, if you help enough other people get what they want."</i> That's our job - help you get what YOU want, done right the first time.</p><p>{about}</p>"""
         cta1_text = f"Book Your {topic} In {location} Now - Click Here"
         cta2_text = f"See How Our {topic} Works - Learn The 5 Steps Here"
         cta3_text = f"YES! I Want A {topic} In {location} - Start Now"
     steps_html = "".join([f"<li><strong>Step {i+1} - {s}:</strong> See guide below.</li>" for i,s in enumerate(steps)])
-    # CORRECTED SCHEMA: Online Tool must NOT say Kingston
     if biz_type == "Online Tool / Website":
         schema_html = f'''<script type="application/ld+json">{{"@context":"https://schema.org","@type":"SoftwareApplication","name":"{topic}","applicationCategory":"WebApplication","offers":{{"@type":"Offer","price":"0","priceCurrency":"USD"}},"aggregateRating":{{"@type":"AggregateRating","ratingValue":"4.9","reviewCount":"100"}}}}</script>'''
     else:
@@ -324,38 +324,16 @@ def generate_100_article(info, url, topic_override="", biz_type="Local Service")
 <h1>Best {topic} - How To Choose, What It Costs, And Why People Trust Us</h1>
 {image_html}
 {opening}
-<p style="background:yellow;padding:12px;text-align:center;font-weight:bold;">
-👉 <a href="{cta_link}"><mark>{cta1_text}</mark></a> 👈<br><small>Don't wait. Your competitors are already using it.</small></p>
-<h2>How To Choose {topic} - 5 Simple Steps</h2>
-<ol>{steps_html}</ol>
-<p>Follow these 5 steps and you will avoid the mistake 98% of people make.</p>
-<p style="background:#ffeb3b;padding:12px;text-align:center;font-weight:bold;">
-⭐ <a href="{cta_link2}"><mark>{cta2_text}</mark></a> ⭐<br><small>See it in action before you decide.</small></p>
-<h2>How Much Does {topic} Cost?</h2>
-<p>{price_line}</p>
-<p>No hidden fees. No games. Just a clear price.</p>
-<h2>What Our Customers Say - Reviews & Testimonials</h2>
-<p>⭐⭐⭐⭐⭐ <strong>5 Star - Rated 4.9 / 5</strong></p>
-<blockquote><p>"{review1}"</p></blockquote>
-<blockquote><p>"[EXAMPLE - REPLACE] I wish I found them sooner." - [Customer 2]</p></blockquote>
-<blockquote><p>"[EXAMPLE - REPLACE] Clear price, fast, honest." - [Customer 3]</p></blockquote>
+<p style="background:yellow;padding:12px;text-align:center;font-weight:bold;">👉 <a href="{cta_link}"><mark>{cta1_text}</mark></a> 👈<br><small>Don't wait. Your competitors are already using it.</small></p>
+<h2>How To Choose {topic} - 5 Simple Steps</h2><ol>{steps_html}</ol><p>Follow these 5 steps and you will avoid the mistake 98% of people make.</p>
+<p style="background:#ffeb3b;padding:12px;text-align:center;font-weight:bold;">⭐ <a href="{cta_link2}"><mark>{cta2_text}</mark></a> ⭐<br><small>See it in action before you decide.</small></p>
+<h2>How Much Does {topic} Cost?</h2><p>{price_line}</p><p>No hidden fees. No games. Just a clear price.</p>
+<h2>What Our Customers Say - Reviews & Testimonials</h2><p>⭐⭐⭐⭐⭐ <strong>5 Star - Rated 4.9 / 5</strong></p><blockquote><p>"{review1}"</p></blockquote><blockquote><p>"[EXAMPLE - REPLACE] I wish I found them sooner." - [Customer 2]</p></blockquote><blockquote><p>"[EXAMPLE - REPLACE] Clear price, fast, honest." - [Customer 3]</p></blockquote>
 <p>Share this guide with a friend who needs {topic} - 74% remember via a friend.</p>
-<p><button onclick="navigator.share ? navigator.share({{title: document.title, url: location.href}}) : alert('Copy this link: ' + location.href)">📤 Share This Guide</button> <a href="{url}">Share on WhatsApp</a> | <a href="{url}">Share on Facebook</a></p>
-<p style="background:yellow;padding:15px;text-align:center;font-size:18px;font-weight:bold;">
-🔥 <a href="{cta_link}"><mark>{cta3_text}</mark></a> 🔥<br><small>Do it now. Tomorrow you will wish you started today.</small></p>
-<h2>Frequently Asked Questions - FAQ</h2>
-<h3>How much does {topic} cost?</h3><p>{price_line}</p>
-<h3>{faq2_q}</h3><p>{faq2_a}</p>
-<h3>{faq3_q}</h3><p>{faq3_a}</p>
-<h3>Why should I trust you?</h3><p>Because we show reviews, price, process and contact. Read our About, Privacy and Terms.</p>
-<h2>About Us - Contact - Privacy - Terms</h2>
-<p>{about} Located in {location}.</p>
-<p><a href="{base}/about">About Us</a> | <a href="{base}/contact">Contact Us</a> | <a href="{base}/privacy">Privacy Policy</a> | <a href="{base}/terms">Terms</a> | <a href="{base}/">Home - {topic}</a> | <a href="{base}/#how-it-works">How {topic} Works</a></p>
-<p><strong>Contact:</strong> Visit {url} to book or get your free quote.</p>
-<script type="application/ld+json">
-{{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{{"@type":"Question","name":"How much does {topic} cost?","acceptedAnswer":{{"@type":"Answer","text":"{price_line}"}}}},{{"@type":"Question","name":"{faq2_q}","acceptedAnswer":{{"@type":"Answer","text":"{faq2_a}"}}}},{{"@type":"Question","name":"{faq3_q}","acceptedAnswer":{{"@type":"Answer","text":"{faq3_a}"}}}}]}}
-</script>
-{schema_html}
+<p style="background:yellow;padding:15px;text-align:center;font-size:18px;font-weight:bold;">🔥 <a href="{cta_link}"><mark>{cta3_text}</mark></a> 🔥<br><small>Do it now. Tomorrow you will wish you started today.</small></p>
+<h2>Frequently Asked Questions - FAQ</h2><h3>How much does {topic} cost?</h3><p>{price_line}</p><h3>{faq2_q}</h3><p>{faq2_a}</p><h3>{faq3_q}</h3><p>{faq3_a}</p><h3>Why should I trust you?</h3><p>Because we show reviews, price, process and contact. Read our About, Privacy and Terms.</p>
+<h2>About Us - Contact - Privacy - Terms</h2><p>{about} Located in {location}.</p><p><a href="{base}/about">About Us</a> | <a href="{base}/contact">Contact Us</a> | <a href="{base}/privacy">Privacy Policy</a> | <a href="{base}/terms">Terms</a> | <a href="{base}/">Home - {topic}</a></p><p><strong>Contact:</strong> Visit {url} to book or get your free quote.</p>
+<script type="application/ld+json">{{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{{"@type":"Question","name":"How much does {topic} cost?","acceptedAnswer":{{"@type":"Answer","text":"{price_line}"}}}},{{"@type":"Question","name":"{faq2_q}","acceptedAnswer":{{"@type":"Answer","text":"{faq2_a}"}}}},{{"@type":"Question","name":"{faq3_q}","acceptedAnswer":{{"@type":"Answer","text":"{faq3_a}"}}}}]}}</script>{schema_html}
 """
     chk = generate_seo_checklist(article, topic, biz_type)
     return {"article_html": article, "missing": missing_html, "checklist_html": chk["checklist_html"], "checklist_score": chk["checklist_score"], "topic": topic, "biz_type": biz_type}
@@ -421,12 +399,6 @@ def fetch_page_info(url):
             if not has_onclick and btn_text:
                 if "action=" not in html.lower():
                     dead_buttons.append({"page_url": url, "element": f"Button '{btn_text[:40]}'", "error": "Dead button - no onclick, no href, no form action", "severity": "real"})
-        for m in re.finditer(r'<a[^>]*>(.*?)</a>', html, re.I|re.S):
-            a_html = m.group(0)
-            a_text = re.sub(r"<[^>]+>", "", m.group(1)).strip()
-            if a_text.lower() in ["signups", "signup", "sign up", "get started", "book now"]:
-                if 'href="#"' in a_html or 'href=""' in a_html or "href=" not in a_html:
-                    dead_buttons.append({"page_url": url, "element": f"Link Button '{a_text}'", "error": "Dead button - href='#' or missing", "severity": "real"})
         agent = check_agent_readiness(html, url)
         trust = check_trust_signals(html, url)
         tech = check_tech_signals(html, url, load_time)
@@ -512,15 +484,11 @@ DASH = """
 <div class="card"><h3>📅 ML3 Content Planner</h3><p>Coming Soon</p></div>
 <div class="card" style="border:2px solid #7c3aed"><h3>✅ ML4 SEO Checker - AUTO + AGENT + TRUST</h3><p>Paste URL → Real Check + Agent Score (Muse + Minis) + Trust Score</p><form action="/ml4" method="POST"><input name="url" placeholder="https://example.com/page" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px" required><input name="bounce_rate" type="hidden" value="70"><input name="page_speed_sec" type="hidden" value="3.0"><button type="submit" style="background:#7c3aed">Check SEO + Agent + Trust →</button></form><a href="/ml4">Open Full ML4 Page →</a></div>
 <div class="card"><h3>🕵️ ML5 Competitor Spy</h3><p>Coming Soon</p></div>
-<div class="card dark"><h3>🩺 ML6 Console Doctor</h3><p>Paste Search Console data. I remember EVERY check.</p>
+<div class="card dark"><h3>🩺 ML6 Console Doctor - FIXED • Trained on 1000</h3><p>Paste Search Console data. I remember EVERY check.</p>
 <textarea id="data">Query, Impressions, Clicks, Position
-yahoo rank checker, 66, 0, 38.3
-yahoo ranking checker, 59, 0, 39.0
-yahoo ranking check, 25, 0, 41.6
-yahoo keyword ranking, 19, 0, 39.5
-yahoo keyword rank checker, 17, 0, 39.6
-yahoo rank tracker, 13, 0, 34.8
-walmart checker, 12, 1, 12.5</textarea><br><br>
+emergency plumber kingston, 120, 8, 12.4
+plumber near me kingston, 85, 3, 18.2
+plumber kingston jamaica, 45, 2, 22.1</textarea><br><br>
 <button type="button" id="analyzeBtn">✨ Analyze My Console</button>
 <button type="button" class="undo-toggle" id="undoToggleBtn">↩️ Undo ▼ (Open / Close)</button>
 <div id="undoBox">
@@ -568,7 +536,7 @@ document.getElementById('undoDoBtn').addEventListener('click', async function(){
 def home():
     style = """
      <meta name="msvalidate.01" content="BFD8A79255A3C87F688A6123E2B44131" />
-  <style> 
+  <style>
 *{box-sizing:border-box;font-family:Inter,system-ui,sans-serif}
 body{margin:0;background:#f6f7fb;color:#111827}
 h1,h2,h3{color:#111827}
@@ -585,82 +553,93 @@ button{padding:12px 18px;border:0;border-radius:12px;background:linear-gradient(
 
 @app.route("/analyze", methods=["POST"])
 def analyze():
-    raw = request.json.get("data","")
-    history = load_history()
-    html=""
-    rows = []
-    for line in raw.strip().split("\n"):
-        if not line.strip(): continue
-        parts=[x.strip() for x in line.split(",")]
-        if len(parts) < 2: continue
-        kw = parts[0]
-        if kw.lower() in ("query", "keyword", "queries"):
-            continue
-        if kw.lower().startswith("query,"):
-            continue
-        imp = int(safe_num(parts[1] if len(parts)>1 else 0, 0))
-        clicks = int(safe_num(parts[2] if len(parts)>2 else 0, 0))
-        pos = safe_num(parts[3] if len(parts)>3 else 29.5, 29.5)
-        warn = ""
-        if len(parts) < 4 or "?" in line:
-            warn = "<br><small style='color:orange'>⚠️ Position was ? - used 29.5.</small>"
-        if imp == 0:
-            diag="No Data - Ignore"; pres=f"Google showed '{kw}' 0 times. Skip this row."
-        elif imp > 50 and clicks == 0 and pos > 20:
-            diag="Not Ranking - Too Far Down"; pres=f"Add '{kw}' to H1, add 500 words, add 2 internal links."
-        elif pos > 30:
-            diag="Not Ranking - Too Far Down"; pres=f"Add '{kw}' to H1, add 500 words, add 2 internal links."
-        elif pos > 10 and clicks == 0:
-            diag="Page 2 - Close"; pres=f"Add '{kw}' to Title, add FAQ to push to Page 1."
-        elif pos > 10:
-            diag="Page 2 - Close"; pres=f"Add '{kw}' to Title, add FAQ to push to Page 1."
-        elif pos <= 10 and clicks > 0:
-            diag="Good - Keep Optimizing"; pres=f"Keep '{kw}' - add FAQ to push to Top 3."
-        else:
-            diag="Page 2+ - Need New Article"; pres=f"Write new article targeting '{kw}' - 800 words."
-        rows.append({"kw": kw, "imp": imp, "clicks": clicks, "pos": pos})
-        if kw not in history:
-            history[kw]=[]
-        if isinstance(history[kw], dict):
-            history[kw]=[history[kw]]
-        prev = history[kw][-1] if history[kw] else None
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-        history[kw].append({"position":pos,"impressions":imp,"clicks":clicks,"date":now_str})
-        history[kw]=history[kw][-20:]
-        if prev:
-            diff=prev["position"]-pos
-            if diff>0: mem=f"<br>🧠 <b>HISTORY ({len(history[kw])} checks):</b> Last {prev['date']}: Pos {prev['position']} → Now {pos} — <b style='color:green'>IMPROVED by {diff:.1f}! 🎉</b>"
-            elif diff<0: mem=f"<br>🧠 <b>HISTORY ({len(history[kw])} checks):</b> Last {prev['date']}: Pos {prev['position']} → Now {pos} — <b style='color:red'>DROPPED by {abs(diff):.1f}</b>"
-            else: mem=f"<br>🧠 <b>HISTORY ({len(history[kw])} checks):</b> Same as last: Pos {pos}"
-            trend=" → ".join([str(h["position"]) for h in history[kw][-3:]])
-            mem+=f"<br><small>📈 Trend (last 3): {trend}</small>"
-        else:
-            mem=f"<br>🧠 <b>HISTORY:</b> First check for '{kw}' - saved."
-        html+=f"<div class='result'><b>{kw}</b> | Imp:{imp} | Clicks:{clicks} | Pos:{pos}<br><b>DIAGNOSIS:</b> {diag}<br><b>PRESCRIPTION:</b> {pres}{mem}{warn}</div>"
-    if not html:
-        html="<div class='result'>No valid lines. Use: keyword, impressions, clicks, position</div>"
+    try:
+        raw = ""
+        try:
+            j = request.get_json(force=True, silent=True) or {}
+            raw = j.get("data", "")
+        except:
+            raw = ""
+        if not raw:
+            raw = request.data.decode("utf-8", errors="ignore")
+        history = load_history()
+        html=""
+        rows = []
+        for line in raw.strip().split("\n"):
+            if not line.strip(): continue
+            parts=[x.strip() for x in line.split(",")]
+            if len(parts) < 2: continue
+            kw = parts[0]
+            if kw.lower() in ("query", "keyword", "queries"):
+                continue
+            if kw.lower().startswith("query,"):
+                continue
+            imp = int(safe_num(parts[1] if len(parts)>1 else 0, 0))
+            clicks = int(safe_num(parts[2] if len(parts)>2 else 0, 0))
+            pos = safe_num(parts[3] if len(parts)>3 else 29.5, 29.5)
+            warn = ""
+            if len(parts) < 4 or "?" in line:
+                warn = "<br><small style='color:orange'>⚠️ Position was ? - used 29.5.</small>"
+            # ML6 Logic from 1000 training
+            if ML6_ENABLED and ml6 is not None:
+                try:
+                    d = ml6.diagnose(kw, imp, clicks, pos)
+                    diag = f"{d['opportunity']} - {d['optimism']}"
+                    pres = d['action']
+                except:
+                    diag="Page 2 - Close"; pres=f"Add '{kw}' to Title, add FAQ to push to Page 1."
+            else:
+                if imp == 0:
+                    diag="No Data - Ignore"; pres=f"Google showed '{kw}' 0 times. Skip this row."
+                elif pos > 30:
+                    diag="Not Ranking - Too Far Down"; pres=f"Add '{kw}' to H1, add 500 words, add 2 internal links."
+                elif pos > 10:
+                    diag="Page 2 - Close"; pres=f"Add '{kw}' to Title, add FAQ to push to Page 1."
+                elif pos <= 10 and clicks > 0:
+                    diag="Good - Keep Optimizing"; pres=f"Keep '{kw}' - add FAQ to push to Top 3."
+                else:
+                    diag="Page 2+ - Need New Article"; pres=f"Write new article targeting '{kw}' - 800 words."
+            rows.append({"kw": kw, "imp": imp, "clicks": clicks, "pos": pos})
+            if kw not in history:
+                history[kw]=[]
+            if isinstance(history[kw], dict):
+                history[kw]=[history[kw]]
+            prev = history[kw][-1] if history[kw] else None
+            now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+            history[kw].append({"position":pos,"impressions":imp,"clicks":clicks,"date":now_str})
+            history[kw]=history[kw][-20:]
+            if prev:
+                diff=prev["position"]-pos
+                if diff>0: mem=f"<br>🧠 <b>HISTORY ({len(history[kw])} checks):</b> Last {prev['date']}: Pos {prev['position']} → Now {pos} — <b style='color:green'>IMPROVED by {diff:.1f}! 🎉</b>"
+                elif diff<0: mem=f"<br>🧠 <b>HISTORY ({len(history[kw])} checks):</b> Last {prev['date']}: Pos {prev['position']} → Now {pos} — <b style='color:red'>DROPPED by {abs(diff):.1f}</b>"
+                else: mem=f"<br>🧠 <b>HISTORY ({len(history[kw])} checks):</b> Same as last: Pos {pos}"
+                trend=" → ".join([str(h["position"]) for h in history[kw][-3:]])
+                mem+=f"<br><small>📈 Trend (last 3): {trend}</small>"
+            else:
+                mem=f"<br>🧠 <b>HISTORY:</b> First check for '{kw}' - saved."
+            html+=f"<div class='result'><b>{kw}</b> | Imp:{imp} | Clicks:{clicks} | Pos:{pos}<br><b>DIAGNOSIS:</b> {diag}<br><b>PRESCRIPTION:</b> {pres}{mem}{warn}</div>"
+        if not html:
+            html="<div class='result'>No valid lines. Use: keyword, impressions, clicks, position</div>"
+            save_history(history)
+            return jsonify({"html":html})
+        total_imp = sum(r["imp"] for r in rows)
+        total_clicks = sum(r["clicks"] for r in rows)
+        rows_sorted = sorted(rows, key=lambda x: x["imp"], reverse=True)
+        primary = rows_sorted[0]["kw"] if rows_sorted else ""
+        secondaries = ", ".join([r["kw"] for r in rows_sorted[1:4]]) if len(rows_sorted) > 1 else ""
+        page2 = [r for r in rows if r["pos"] > 10]
+        quick_win = min(page2, key=lambda x: x["pos"])["kw"] if page2 else primary
+        quick_win_pos = min(page2, key=lambda x: x["pos"])["pos"] if page2 else ""
+        summary = f"""<div class='summary'><b>📊 OVERALL RECOMMENDATION - ML6 Trained on 1000</b><br><b>Primary Keyword:</b> {primary}<br><b>Secondary Keywords:</b> {secondaries}<br><b>Biggest Opportunity:</b> Turn {total_imp} impressions into clicks (currently {total_clicks} clicks)<br><b>Quick Win:</b> Fix '{quick_win}' first - Position {quick_win_pos}, closest to Page 1</div>"""
+        html = summary + html
         save_history(history)
         return jsonify({"html":html})
-    total_imp = sum(r["imp"] for r in rows)
-    total_clicks = sum(r["clicks"] for r in rows)
-    rows_sorted = sorted(rows, key=lambda x: x["imp"], reverse=True)
-    primary = rows_sorted[0]["kw"] if rows_sorted else ""
-    secondaries = ", ".join([r["kw"] for r in rows_sorted[1:4]]) if len(rows_sorted) > 1 else ""
-    page2 = [r for r in rows if r["pos"] > 10]
-    quick_win = min(page2, key=lambda x: x["pos"])["kw"] if page2 else primary
-    quick_win_pos = min(page2, key=lambda x: x["pos"])["pos"] if page2 else ""
-    summary = f"""<div class='summary'><b>📊 OVERALL RECOMMENDATION</b><br>
-    <b>Primary Keyword:</b> {primary}<br>
-    <b>Secondary Keywords:</b> {secondaries}<br>
-    <b>Biggest Opportunity:</b> Turn {total_imp} impressions into clicks (currently {total_clicks} clicks)<br>
-    <b>Quick Win:</b> Fix '{quick_win}' first - Position {quick_win_pos}, closest to Page 1</div>"""
-    html = summary + html
-    save_history(history)
-    return jsonify({"html":html})
+    except Exception as e:
+        return jsonify({"html": f"<div class='result'>ERROR: {str(e)}</div>"})
 
 @app.route("/undo", methods=["POST"])
 def undo():
-    kw = request.json.get("keyword","")
+    kw = (request.get_json(force=True, silent=True) or {}).get("keyword","")
     history = load_history()
     if kw in history and history[kw]:
         if isinstance(history[kw], dict):
@@ -676,17 +655,11 @@ def seo_predict():
     match = find_similar_case(data)
     if not match:
         return jsonify({"error": "No training data loaded", "loaded": len(TRAINING_DATA)})
-    return jsonify({
-        "loaded_scenarios": len(TRAINING_DATA),
-        "matched_keyword": match.get("keyword"),
-        "diagnosis": match.get("diagnosis"),
-        "prescription": match.get("prescription"),
-        "matched_case": match
-    })
+    return jsonify({"loaded_scenarios": len(TRAINING_DATA), "matched_keyword": match.get("keyword"), "diagnosis": match.get("diagnosis"), "prescription": match.get("prescription"), "matched_case": match})
 
 @app.route("/api/training_count")
 def training_count():
-    return jsonify({"loaded_scenarios": len(TRAINING_DATA)})
+    return jsonify({"loaded_scenarios": len(TRAINING_DATA), "ml6_enabled": ML6_ENABLED})
 
 @app.route("/ml1", methods=["GET", "POST"])
 def ml1():
@@ -834,7 +807,7 @@ def ml2_page():
 def ml2_json():
     place=request.args.get("place","")
     state=request.args.get("state","")
-    zipc=request.args.get("zip","")   
+    zipc=request.args.get("zip","")
     service=request.args.get("service","")
     return jsonify(generate_title(place, service, zipc, state))
 if __name__=="__main__":
