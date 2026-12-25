@@ -1,0 +1,24 @@
+name: Pull Kaggle Daily
+on:
+  schedule:
+    - cron: '0 11 * * *'
+  workflow_dispatch:
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install kaggle pandas
+      - run: python pull_kaggle.py
+        env:
+          KAGGLE_USER: ${{ secrets.KAGGLE_USER }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      - run: |
+          git config user.name "Auto Bot"
+          git config user.email "bot@bot.com"
+          git add winners.json
+          git commit -m "Daily winners update" || true
+          git push
