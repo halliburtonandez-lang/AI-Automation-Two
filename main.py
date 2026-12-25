@@ -1,6 +1,30 @@
 from flask import Flask, request, jsonify, render_template_string
 import json, os, glob, urllib.request, re, time
 from datetime import datetime
+import csv
+
+def load_kaggle_csv():
+    rows = []
+    try:
+        with open('data.csv', encoding='utf-8') as f:
+            reader = csv.DictReader(f, delimiter=';')
+            for r in reader:
+                try:
+                    seg = (r.get('Segments') or 'page').strip()
+                    if not seg:
+                        seg = 'page'
+                    rows.append({
+                        "Query": f"{seg} page",
+                        "Impressions": int(float(r.get('Impressions') or 0)),
+                        "Clicks": int(float(r.get('Clicks') or 0)),
+                        "Position": float(r.get('Position', '0').replace(',', '.')),
+                        "Source": "kaggle"
+                    })
+                except:
+                    continue
+    except FileNotFoundError:
+        pass
+    return rows
 
 app = Flask(__name__)
 # --- FIXED: HISTORY_FILE was missing - caused Unexpected token '<' ---
@@ -42,6 +66,7 @@ def load_training_data():
                     all_data.append(data)
         except:
             pass
+  all_data.extend(load_kaggle_csv())
     return all_data
 
 TRAINING_DATA = load_training_data()
