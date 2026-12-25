@@ -1,0 +1,7 @@
+[
+  {"source": "kaggle_real_9439", "insight": "Title Length vs Position", "top10_median_title": 116, "pos20plus_median_title": 107, "rule": "Longer titles (110-120 chars) rank better than short titles (100-110)", "diagnosis": "LOW", "prescription": "Make Title 110-120 chars if Pos 10-20"},
+  {"source": "kaggle_real_9439", "insight": "Word Count vs Position", "top10_median_words": 1114, "pos20plus_median_words": 1253, "rule": "More words does NOT mean better rank - 1100 words is sweet spot", "diagnosis": "LOW", "prescription": "Keep pages around 1100 words, do not add filler"},
+  {"source": "kaggle_real_9439", "insight": "Position Distribution", "total_rows": 9439, "top10_pct": 48.0, "pos10_20_pct": 30.1, "pos20plus_pct": 21.9, "rule": "48% of real pages make Top 10 - your site at 20% Top 10 is below average, needs Title fixes"},
+  {"source": "kaggle_real_9439", "insight": "Meta Description", "correlation_with_position": -0.055, "rule": "Meta length has weak effect on rank, Title has 2x stronger effect", "diagnosis": "LOW", "prescription": "Fix Title first, Meta second"},
+  {"source": "kaggle_real_9439", "insight": "Inlinks", "correlation_with_position": 0.045, "rule": "Inlinks alone do not predict rank in this dataset", "diagnosis": "LOW", "prescription": "Focus on Title + Content, not just links"}
+]
