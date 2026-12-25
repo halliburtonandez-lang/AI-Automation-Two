@@ -66,8 +66,8 @@ def load_training_data():
                     all_data.append(data)
         except:
             pass
-  all_data.extend(load_kaggle_csv())
-    return all_data
+ 
+    return all_data + load_kaggle_csv()
 
 TRAINING_DATA = load_training_data()
 
