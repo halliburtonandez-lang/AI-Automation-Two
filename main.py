@@ -597,13 +597,14 @@ def analyze():
             if not line.strip(): continue
             parts=[x.strip() for x in line.replace("|", ",").replace(";", ",").split(",")]
             kw = parts[0] if parts else ""
+            if             len(parts) < 4: continue
             if kw.lower() in ("query", "keyword", "queries", "keywords", "yahoo keyword performance"):
                 continue
             if kw.lower().startswith("query,"):
                 continue
             imp = int(safe_num(parts[1] if len(parts)>1 else 0, 0))
             clicks = int(safe_num(parts[2] if len(parts)>2 else 0, 0))
-            pos = safe_num(parts[3] if len(parts)>3 else 29.5, 29.5)
+            pos = safe_num(parts[3] if len(parts)>3 else 0, 0)
             warn = ""
             if len(parts) < 4 or "?" in line:
                 warn = "<br><small style='color:orange'>⚠️ Position was ? - used 29.5.</small>"
