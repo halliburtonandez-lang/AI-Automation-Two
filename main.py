@@ -592,7 +592,10 @@ def analyze():
             raw = request.data.decode("utf-8", errors="ignore")
         history = load_history()
         html=""
-               for line in raw.strip().split("\n"):
+       rows = []
+         idx_kw, idx_imp, idx_clicks, idx_pos = 0, 1, 2, 3  
+    
+       for line in raw.strip().split("\n"):
             if not line.strip(): continue
             parts=[x.strip() for x in line.replace("|", ",").replace(";", ",").split(",")]
             low_parts=[p.lower() for p in parts]
