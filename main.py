@@ -596,7 +596,7 @@ def analyze():
         for line in raw.strip().split("\n"):
             if not line.strip(): continue
          parts=[x.strip() for x in line.replace(";", ",").split(",")]
-            kw = parts[0]
+        kw = parts[0]
             if kw.lower() in ("query", "keyword", "queries"):
                 continue
             if kw.lower().startswith("query,"):
