@@ -658,7 +658,7 @@ def analyze():
         page2 = [r for r in rows if r["pos"] >10 and r["pos"] <= 20]
         quick_win = min(page2, key=lambda x: x["pos"])["kw"] if page2 else "No Page 2 keyword"
         quick_win_pos = min(page2, key=lambda x: x["pos"])["pos"] if page2 else ""
-        summary = f"""<div class='summary'><b>📊 OVERALL RECOMMENDATION - ML6 Trained on 1000</b><br><b>Primary Keyword:</b> {primary}<br><b>Secondary Keywords:</b> {secondaries}<br><b>Biggest Opportunity:</b> Turn {total_imp} impressions into clicks (currently {total_clicks} clicks)<br><b>Quick Win:</b> Fix '{quick_win}' first - Position {quick_win_pos}, closest to Page 1</div>"""
+        summary = f"""<div class='summary'><b>📊 OVERALL RECOMMENDATION <br><b>Primary Keyword:</b> {primary}<br><b>Secondary Keywords:</b> {secondaries}<br><b>Biggest Opportunity:</b> Turn {total_imp} impressions into clicks (currently {total_clicks} clicks)<br><b>Quick Win:</b> Fix '{quick_win}' first - Position {quick_win_pos}, closest to Page 1</div>"""
         html = summary + html
         save_history(history)
         return jsonify({"html":html})
