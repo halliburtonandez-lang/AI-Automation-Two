@@ -6,7 +6,7 @@ import csv
 def load_kaggle_csv():
     rows = []
     try:
-        with open('data.csv', encoding='utf-8') as f:
+        with open('test-page2-fixed.csv', encoding='utf-8') as f:
             first =  f.readline()
             f.seek(0)
             delim = ';' if first.count(';') > first.count(',') else ','
