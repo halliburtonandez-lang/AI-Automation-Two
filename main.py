@@ -593,11 +593,11 @@ def analyze():
         history = load_history()
         html=""
         rows = []
-        for line in raw.strip().split("\n"):
-        if not line.strip(): continue
-        parts=[x.strip() for x in line.replace("|", ",").replace(";", ",").split(",")]
-        kw = parts[0] if parts else ""
-        if kw.lower() in ("query", "keyword", "queries", "keywords", "yahoo keyword performance"):
+            for line in raw.strip().split("\n"):
+            if not line.strip(): continue
+            parts=[x.strip() for x in line.replace("|", ",").replace(";", ",").split(",")]
+            kw = parts[0] if parts else ""
+            if kw.lower() in ("query", "keyword", "queries", "keywords", "yahoo keyword performance"):
                 continue
             if kw.lower().startswith("query,"):
                 continue
