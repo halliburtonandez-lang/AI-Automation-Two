@@ -7,7 +7,10 @@ def load_kaggle_csv():
     rows = []
     try:
         with open('data.csv', encoding='utf-8') as f:
-            reader = csv.DictReader(f, delimiter=';')
+            first =  f.readline()
+            f.seek(0)
+            delim = ';' if first.count(';') > first.count(',') else ','
+            reader = csv.DictReader(f, delimiter=delim)
             for r in reader:
                 try:
                     seg = (r.get('Segments') or 'page').strip()
