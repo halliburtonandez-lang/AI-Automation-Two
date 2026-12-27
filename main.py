@@ -655,7 +655,7 @@ def analyze():
         rows_sorted = sorted(rows, key=lambda x: x["imp"], reverse=True)
         primary = rows_sorted[0]["kw"] if rows_sorted else ""
         secondaries = ", ".join([r["kw"] for r in rows_sorted[1:4]]) if len(rows_sorted) > 1 else ""
-        page2 = [r for r in rows if r["pos"] > 10]
+        page2 = [r for r in rows if r["pos"] >10 and r["pos"] <= 20]
         quick_win = min(page2, key=lambda x: x["pos"])["kw"] if page2 else primary
         quick_win_pos = min(page2, key=lambda x: x["pos"])["pos"] if page2 else ""
         summary = f"""<div class='summary'><b>📊 OVERALL RECOMMENDATION - ML6 Trained on 1000</b><br><b>Primary Keyword:</b> {primary}<br><b>Secondary Keywords:</b> {secondaries}<br><b>Biggest Opportunity:</b> Turn {total_imp} impressions into clicks (currently {total_clicks} clicks)<br><b>Quick Win:</b> Fix '{quick_win}' first - Position {quick_win_pos}, closest to Page 1</div>"""
