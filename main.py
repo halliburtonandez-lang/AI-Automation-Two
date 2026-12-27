@@ -592,19 +592,24 @@ def analyze():
             raw = request.data.decode("utf-8", errors="ignore")
         history = load_history()
         html=""
-        rows = []
-        for line in raw.strip().split("\n"):
+               for line in raw.strip().split("\n"):
             if not line.strip(): continue
             parts=[x.strip() for x in line.replace("|", ",").replace(";", ",").split(",")]
-            kw = parts[0] if parts else ""
-            if             len(parts) < 4: continue
-            if kw.lower() in ("query", "keyword", "queries", "keywords", "yahoo keyword performance"):
+            low_parts=[p.lower() for p in parts]
+            # Header row? Map columns by NAME, not position
+            if any(x in low_parts for x in ("query","keyword","queries","top queries","top query")) or "impressions" in low_parts or "position" in low_parts:
+                for i, c in enumerate(low_parts):
+                    if "query" in c or "keyword" in c: idx_kw = i
+                    elif "impression" in c: idx_imp = i
+                    elif "click" in c: idx_clicks = i
+                    elif "position" in c: idx_pos = i
                 continue
-            if kw.lower().startswith("query,"):
-                continue
-            imp = int(safe_num(parts[1] if len(parts)>1 else 0, 0))
-            clicks = int(safe_num(parts[2] if len(parts)>2 else 0, 0))
-            pos = safe_num(parts[3] if len(parts)>3 else 0, 0)
+            if len(parts) < 4: continue
+            kw = parts[idx_kw] if idx_kw < len(parts) else ""
+            if not kw: continue
+            imp = int(safe_num(parts[idx_imp] if idx_imp < len(parts) else 0, 0))
+            clicks = int(safe_num(parts[idx_clicks] if idx_clicks < len(parts) else 0, 0))
+            pos = safe_num(parts[idx_pos] if idx_pos < len(parts) else 0, 0)
             warn = ""
             if len(parts) < 4 or "?" in line:
                 warn = "<br><small style='color:orange'>⚠️ Position was ? - used 29.5.</small>"
