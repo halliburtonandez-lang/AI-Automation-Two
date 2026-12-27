@@ -592,7 +592,7 @@ def analyze():
             raw = request.data.decode("utf-8", errors="ignore")
         history = load_history()
         html=""
-           rows = []
+        rows = []
            idx_kw, idx_imp, idx_clicks, idx_pos = 0, 1, 2, 3  
     
        for line in raw.strip().split("\n"):
