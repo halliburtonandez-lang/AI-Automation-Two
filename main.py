@@ -593,7 +593,7 @@ def analyze():
         history = load_history()
         html=""
         rows = []
-           idx_kw, idx_imp, idx_clicks, idx_pos = 0, 1, 2, 3  
+        idx_kw, idx_imp, idx_clicks, idx_pos = 0, 1, 2, 3  
     
        for line in raw.strip().split("\n"):
             if not line.strip(): continue
